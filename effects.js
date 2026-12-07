@@ -148,7 +148,7 @@ const FX = (() => {
     },
 
     // Lines were cleared. Gets the result from clearFullLines() in game.js.
-    clear({ lines, points, removed, beams }) {
+    clear({ lines, points, combo, removed, beams }) {
       const style = theme.fx;
       const middle = new THREE.Vector3();
       for (const cube of removed) {
@@ -177,6 +177,10 @@ const FX = (() => {
       popup(`+${points}`, middle.divideScalar(removed.length), 'popup');
       if (lines > 1) {
         popup(lines === 2 ? 'DOUBLE!' : lines === 3 ? 'TRIPLE!' : `MEGA x${lines}!`, null, 'banner');
+      }
+      if (combo > 1) {
+        popup(`COMBO x${combo}!`, null, 'banner combo-banner');
+        shake = Math.min(1.5, shake + combo * 0.1);
       }
     },
 

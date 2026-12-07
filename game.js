@@ -8,6 +8,8 @@ const FAST_DOUBLING = 0.15; // the speed doubles every this many seconds
 const LOCK_SECONDS = 0.3;   // time to still move a block after it touches down
 const MAX_LOCK_RESETS = 10; // moves that restart that time, so you can't stall forever
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
+const COMBO_SECONDS = 10;   // clear again within this time to keep a combo going
+const MAX_COMBO = 8;        // highest score multiplier
 
 const PIECES = [
   { name: 'Dot',    cells: [[0, 0, 0]] },
@@ -27,6 +29,8 @@ let piece = null;       // the falling block: { type, cells, x, y, z }
 let target = null;      // square the mouse is pointing at: { x, y }
 let score = 0;
 let cleared = 0;
+let combo = 0;          // clears in a row; the points are multiplied by this
+let comboTimer = 0;     // seconds left to keep the combo going
 let running = false;    // false on the start and game over screens
 let paused = false;     // true while the settings menu is open
 let fallTimer = 0;
@@ -52,6 +56,7 @@ function newGame() {
   cleared = 0;
   fallTimer = 0;
   piece = null;
+  endCombo();
   FX.reset();
   drawStack();
   spawnPiece();
@@ -231,9 +236,20 @@ function stepDown() {
   followTarget();
 }
 
+function endCombo() {
+  combo = 0;
+  comboTimer = 0;
+  showCombo();
+}
+
 // Moves the falling block along by dt seconds.
 function updateGame(dt) {
-  if (!canAct()) return;
+  if (!canAct()) return; // the combo clock also stops while paused
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) endCombo();
+    else showCombo();
+  }
   if (resting()) {
     if (!piece.touching) { // the moment it touches down
       piece.touching = true;
@@ -304,7 +320,7 @@ function lockPiece() {
   if (result) {
     drawStack({ fall: result.fall });
     FX.clear(result);
-    Sound.clear(result.lines);
+    Sound.clear(result.lines, result.combo);
   } else {
     drawStack({ landed });
   }
@@ -368,11 +384,14 @@ function clearFullLines() {
     lines = findFullLines();
   }
 
-  const points = LINE_POINTS[Math.min(total, LINE_POINTS.length - 1)];
+  combo = comboTimer > 0 ? Math.min(combo + 1, MAX_COMBO) : 1;
+  comboTimer = COMBO_SECONDS;
+  const points = LINE_POINTS[Math.min(total, LINE_POINTS.length - 1)] * combo;
   cleared += total;
   score += points;
   updateScore();
-  return { lines: total, points, removed, beams, fall };
+  showCombo();
+  return { lines: total, points, combo, removed, beams, fall };
 }
 
 function canAct() {
@@ -504,6 +523,17 @@ const themeSelect = document.getElementById('theme-select');
 const sizeSelect = document.getElementById('size-select');
 const speedSlider = document.getElementById('speed');
 const soundButton = document.getElementById('sound-button');
+const comboBox = document.getElementById('combo');
+const comboText = document.getElementById('combo-text');
+const comboBar = document.getElementById('combo-bar');
+
+// The badge under the score: what the next clear is worth, and the time left for it.
+function showCombo() {
+  comboBox.classList.toggle('hidden', comboTimer <= 0);
+  if (comboTimer <= 0) return;
+  comboText.textContent = `NEXT CLEAR x${Math.min(combo + 1, MAX_COMBO)}`;
+  comboBar.style.width = `${comboTimer / COMBO_SECONDS * 100}%`;
+}
 
 // Writes a number in the top bar and gives it a little bounce when it changes.
 function showStat(id, value) {
@@ -535,6 +565,7 @@ function endGame() {
   piece = null;
   fastFall = false;
   drawPiece(); // removes the falling block from the screen
+  endCombo();
   Sound.gameOver();
   document.getElementById('final-score').textContent = score;
   gameOverOverlay.classList.remove('hidden');
@@ -572,6 +603,7 @@ function changeSize(newSize) {
   chooseTheme(themeSelect.value);
   score = 0;
   cleared = 0;
+  endCombo();
   updateScore();
   if (running || !gameOverOverlay.classList.contains('hidden')) {
     gameOverOverlay.classList.add('hidden');

@@ -167,3 +167,25 @@ body[data-theme="nightmare"] { font-family: "Palatino Linotype", Georgia, serif;
 body[data-theme="nightmare"] #topbar { border-bottom: 3px solid #8b0f16; box-shadow: 0 4px 22px #8b0f1699; }
 body[data-theme="nightmare"] .stat strong, body[data-theme="nightmare"] h1 { color: #ff5a4a; text-shadow: 0 0 10px #b5121b; }
 body[data-theme="nightmare"] .panel { border: 2px solid #8b0f16; box-shadow: 0 0 40px #8b0f16aa; }
+
+/* Combo badge under the score */
+#combo {
+  position: fixed;
+  top: calc(var(--bar) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 220px;
+  padding: 4px 10px 7px;
+  background: #0b0805;
+  border: 2px solid #ffd23a;
+  border-radius: 10px;
+  color: #6ff3ff;
+  font: bold 15px Consolas, monospace;
+  text-align: center;
+  pointer-events: none;
+  z-index: 1;
+}
+#combo.hidden { display: none; }
+#combo .track { height: 6px; margin-top: 3px; background: #3a2c10; border-radius: 3px; overflow: hidden; }
+#combo-bar { height: 100%; background: linear-gradient(90deg, #ff3b3b, #ffd23a); }
+#stage .combo-banner { top: 44%; font-size: 56px; color: #ffe14d; }

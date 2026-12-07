@@ -191,11 +191,12 @@ const Sound = (() => {
       if (ready()) tone({ freq: scaleNote(2), to: scaleNote(0), length: 0.08, volume: 0.1 });
     },
 
-    clear(lines) {
+    clear(lines, combo = 1) {
       if (!ready()) return;
       const count = Math.min(4 + lines * 2, 14);
+      const lift = Math.min(combo - 1, 6); // the chime climbs with the combo
       for (let i = 0; i < count; i++) {
-        tone({ freq: scaleNote(5 + i), length: 0.35, volume: 0.15, at: audio.currentTime + i * 0.055 });
+        tone({ freq: scaleNote(5 + lift + i), length: 0.35, volume: 0.15, at: audio.currentTime + i * 0.055 });
       }
       noise({ length: 0.5, volume: 0.12, freq: 500, to: 7000, filter: 'bandpass' });
     },
