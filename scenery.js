@@ -6,6 +6,7 @@ const Scenery = (() => {
 
   let animations = [];  // functions run every frame
   let tall = [];        // things that hide when they would block your view of the pit
+  let cleanups = [];    // extra things a world asks to throw away when it is replaced
   let time = 0;
   let flash = 0;        // lightning brightness
   let seed = 1;
@@ -129,6 +130,7 @@ const Scenery = (() => {
   const base = () => ({
     root, random, between, pick, animate, tall, mesh, group, spot, glowSprite, stars,
     lightning: () => { flash = 1; },
+    cleanup: fn => cleanups.push(fn),
   });
   const cartoon = half => buildCartoon(half, base());
   const neon = half => buildNeon(half, base());
@@ -147,6 +149,8 @@ const Scenery = (() => {
         m.dispose();
       }
     });
+    cleanups.forEach(fn => fn());
+    cleanups = [];
     scene.remove(root);
   }
 

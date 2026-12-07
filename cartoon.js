@@ -10,7 +10,10 @@ function buildCartoon(half, base) {
   const R = half + 17;                       // island radius
   const polar = (angle, r) => [Math.cos(angle) * r, Math.sin(angle) * r];
 
-  k.sky({ top: 0x2b8cf0, horizon: 0xc4ecff, bottom: 0xf0faff, sun: [0.55, 0.45, -0.7], sunColor: 0xfff3c8, sunSize: 0.7, haze: 0.5 });
+  k.sky({
+    top: 0x1f78e8, horizon: 0xbfe8ff, bottom: 0xeaf8ff, sun: [0.55, 0.45, -0.7], sunColor: 0xfff0c0, sunSize: 0.7, haze: 0.6, band: 0.32,
+    clouds: 0.42, cloudColor: 0xffffff, cloudShade: 0xa9c8ee, cloudScale: 1.25,
+  });
 
   // ---------- The shape of the land ----------
 
@@ -237,23 +240,54 @@ function buildCartoon(half, base) {
 
   // ---------- Trees ----------
 
-  const crowns = [lumpy(1, 0.25), lumpy(1, 0.3), lumpy(1, 0.2)];
-  const trunk = new THREE.CylinderGeometry(0.14, 0.26, 1.8, 10);
-  trunk.translate(0, 0.9, 0);
+  const crowns = [lumpy(1, 0.25, 3), lumpy(1, 0.3, 3), lumpy(1, 0.2, 3)];
+  // a trunk that flares out into roots at the bottom
+  const trunkProfile = [];
+  for (let i = 0; i <= 10; i++) {
+    const y = i / 10 * 1.9;
+    trunkProfile.push(new THREE.Vector2(0.15 + 0.12 * Math.pow(1 - i / 10, 3) + 0.06 * (1 - i / 10), y));
+  }
+  const trunk = new THREE.LatheGeometry(trunkProfile, 12);
+  const roots = new THREE.ConeGeometry(0.12, 0.5, 6);
+  roots.rotateZ(Math.PI / 2 + 0.35);
+  roots.translate(0.28, 0.08, 0);
+  const twig = new THREE.CylinderGeometry(0.05, 0.08, 0.9, 7);
+  twig.translate(0, 0.45, 0);
   const bark = toon(0x9c6538);
   const leafSets = [
     [0x3cb24b, 0x62cf52], [0x2f9e48, 0x52c252], [0x55c447, 0x86de56],
     [0xff8fbd, 0xffb7d6], [0xffb13d, 0xffcf6a],
   ].map(([a, b]) => [toon(a, { rim: 0xfff6b0, rimStrength: 0.35 }), toon(b, { rim: 0xffffe0, rimStrength: 0.35 })]);
   const pineGreen = toon(0x2a9a5a, { rim: 0xd8ffcf, rimStrength: 0.35 }), pineLight = toon(0x3ab46a, { rim: 0xd8ffcf, rimStrength: 0.35 });
+  // a pine layer: a cone with a wavy, drooping skirt
+  const pineLayer = (() => {
+    const g = new THREE.ConeGeometry(1, 1, 24, 3, true);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i)), low = 0.5 - p.getY(i);
+      const wave = 1 + 0.12 * Math.sin(a * 8) * low;
+      p.setXYZ(i, p.getX(i) * wave, p.getY(i) - 0.08 * Math.abs(Math.sin(a * 8)) * low, p.getZ(i) * wave);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+  const pineUnder = new THREE.CircleGeometry(1, 24);
+  pineUnder.rotateX(Math.PI / 2);
+  pineUnder.translate(0, -0.5, 0);
 
   function roundTree(x, z, s) {
     const tree = group();
     standOn(tree, x, z);
     const [dark, light] = leafSets[Math.floor(random() * 3.6)];
     mesh(trunk, bark, 0, 0, 0, tree).castShadow = true;
+    for (let i = 0; i < 4; i++) mesh(roots, bark, 0, 0, 0, tree).rotation.y = i * Math.PI / 2 + between(-0.3, 0.3);
+    for (const side of [-1, 1]) {
+      const b = mesh(twig, bark, 0, 1.4, 0, tree);
+      b.rotation.set(0, between(0, 3), side * 0.75);
+    }
     const crown = group(0, 2.3, 0, tree);
-    [[dark, 1.05, 0, 0, 0], [light, 0.78, 0.5, 0.5, 0.25], [dark, 0.72, -0.6, 0.15, -0.3], [light, 0.62, 0.05, 0.8, -0.4], [light, 0.55, -0.3, -0.25, 0.6]]
+    [[dark, 1.05, 0, 0, 0], [light, 0.78, 0.5, 0.5, 0.25], [dark, 0.72, -0.6, 0.15, -0.3], [light, 0.62, 0.05, 0.8, -0.4],
+     [light, 0.55, -0.3, -0.25, 0.6], [dark, 0.6, 0.7, -0.2, -0.45], [light, 0.45, -0.1, 1.05, 0.2]]
       .forEach(([m, r, px, py, pz]) => {
         const ball = mesh(pick(crowns), m, px, py, pz, crown);
         ball.scale.setScalar(r);
@@ -275,9 +309,13 @@ function buildCartoon(half, base) {
     const tree = group();
     standOn(tree, x, z);
     mesh(trunk, bark, 0, 0, 0, tree).castShadow = true;
-    [[1.25, 1.6, 1.2], [1.0, 1.4, 2.0], [0.7, 1.2, 2.75]].forEach(([r, h, y], i) => {
-      const cone = mesh(new THREE.ConeGeometry(r, h, 12), i % 2 ? pineLight : pineGreen, 0, y, 0, tree);
+    [[1.35, 1.3, 1.15], [1.12, 1.2, 1.75], [0.9, 1.1, 2.3], [0.66, 1.0, 2.8], [0.42, 0.9, 3.25]].forEach(([r, h, y], i) => {
+      const layer = group(0, y, 0, tree);
+      const cone = mesh(pineLayer, i % 2 ? pineLight : pineGreen, 0, 0, 0, layer);
       cone.castShadow = true;
+      mesh(pineUnder, pineGreen, 0, 0, 0, layer);
+      layer.scale.set(r, h, r);
+      layer.rotation.y = i * 0.4;
     });
     tree.scale.setScalar(s);
     contact(x, height(x, z), z, 2.8 * s, 0.45);
@@ -391,25 +429,95 @@ function buildCartoon(half, base) {
   standOn(cottage, ...cottageAt);
   cottage.position.y += 0.05;
   cottage.rotation.y = Math.atan2(-cottageAt[0], -cottageAt[1]); // front door faces the pit
-  const wall = toon(0xfff2d6, { rimStrength: 0.25 }), roofRed = toon(0xff5f57, { rim: 0xffd0a0, rimStrength: 0.35 });
-  mesh(new THREE.BoxGeometry(2.9, 0.3, 2.3), toon(0xb9b4c4), 0, 0.15, 0, cottage);
+  const wall = toon(0xfff2d6, { rimStrength: 0.25 }), beam = toon(0x8a5530), shutter = toon(0x4f8fe0, { rimStrength: 0.3 });
+  const shingles = (() => {                           // a picture of rows of round roof tiles
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#d8443e';
+    g.fillRect(0, 0, 128, 128);
+    for (let row = 0; row < 8; row++) {
+      for (let col = -1; col < 9; col++) {
+        const x = col * 16 + (row % 2) * 8, y = row * 16;
+        g.fillStyle = pick(['#ff6a5c', '#f65a50', '#ff7a66', '#ee5248']);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + 16, y);
+        g.lineTo(x + 16, y + 10);
+        g.quadraticCurveTo(x + 8, y + 19, x, y + 10);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = 'rgba(140,30,30,0.6)';
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2.2, 2);
+    return t;
+  })();
+  const roofTiles = toon(0xffffff, { map: shingles, rim: 0xffd0a0, rimStrength: 0.35 });
+  // stone footing
+  const footStone = lumpy(1, 0.2, 1, 0.7);
+  const footing = [];
+  for (let i = 0; i < 30; i++) {
+    const t = i / 30 * 9.2;
+    const [x, z] = t < 2.6 ? [-1.3 + t, 1.0] : t < 4.6 ? [1.3, 1.0 - (t - 2.6)] : t < 7.2 ? [1.3 - (t - 4.6), -1.0] : [-1.3, -1.0 + (t - 7.2)];
+    footing.push([x, z]);
+  }
+  for (const [x, z] of footing) {
+    const st = mesh(footStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0])), x, 0.16, z, cottage);
+    st.scale.set(between(0.17, 0.22), 0.16, between(0.15, 0.2));
+  }
   const body = mesh(new THREE.BoxGeometry(2.6, 1.7, 2), wall, 0, 1.15, 0, cottage);
   body.castShadow = body.receiveShadow = true;
+  // timber frame on the walls
+  for (const z of [1.01, -1.01]) {
+    for (const y of [0.33, 1.98]) mesh(new THREE.BoxGeometry(2.66, 0.12, 0.06), beam, 0, y, z, cottage);
+    for (const x of [-1.27, 1.27]) mesh(new THREE.BoxGeometry(0.12, 1.7, 0.06), beam, x, 1.15, z, cottage);
+  }
+  for (const x of [1.31, -1.31]) {
+    for (const y of [0.33, 1.98]) mesh(new THREE.BoxGeometry(0.06, 0.12, 2.06), beam, x, y, 0, cottage);
+    for (const side of [-1, 1]) {
+      const brace = mesh(new THREE.BoxGeometry(0.06, 0.1, 1.1), beam, x, 1.6, side * 0.55, cottage);
+      brace.rotation.x = side * 0.6;
+    }
+  }
+  // the gable walls and a roof of two tiled slopes
   const roofShape = new THREE.Shape();
-  roofShape.moveTo(-1.75, 0); roofShape.lineTo(0, 1.35); roofShape.lineTo(1.75, 0); roofShape.lineTo(-1.75, 0);
-  const roof = mesh(new THREE.ExtrudeGeometry(roofShape, { depth: 2.5, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 }), roofRed, 0, 1.98, -1.25, cottage);
-  roof.castShadow = true;
-  const chimney = mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), toon(0xc8664c), 0.75, 2.9, -0.4, cottage);
+  roofShape.moveTo(-1.3, 0); roofShape.lineTo(0, 1.25); roofShape.lineTo(1.3, 0); roofShape.lineTo(-1.3, 0);
+  mesh(new THREE.ExtrudeGeometry(roofShape, { depth: 2, bevelEnabled: false }), wall, 0, 2.0, -1, cottage);
+  const slope = Math.atan2(1.25, 1.3), slopeLength = Math.hypot(1.3, 1.25) + 0.35;
+  for (const side of [-1, 1]) {
+    const half2 = mesh(new THREE.BoxGeometry(slopeLength, 0.12, 2.6), roofTiles, side * 0.58, 2.66, 0, cottage);
+    half2.rotation.z = -side * slope;
+    half2.castShadow = true;
+  }
+  mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.7, 10), toon(0xb83a34), 0, 3.3, 0, cottage).rotation.x = Math.PI / 2;
+  const chimney = mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), toon(0xc8664c), 0.75, 3.0, -0.4, cottage);
   chimney.castShadow = true;
-  mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), toon(0x9c4a3a), 0.75, 3.48, -0.4, cottage);
+  mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), toon(0x9c4a3a), 0.75, 3.58, -0.4, cottage);
+  // door with a frame, a little roof and steps
   const door = mesh(new THREE.BoxGeometry(0.62, 1.05, 0.08), toon(0x8a5530), 0, 0.85, 1.02, cottage);
-  mesh(new THREE.SphereGeometry(0.05, 8, 6), toon(0xffd24a), 0.2, 0.85, 1.08, cottage);
+  for (let p = -1; p <= 1; p++) mesh(new THREE.BoxGeometry(0.02, 0.95, 0.09), toon(0x6e4224), p * 0.18, 0.85, 1.04, cottage);
+  mesh(new THREE.SphereGeometry(0.05, 10, 8), toon(0xffd24a), 0.2, 0.85, 1.08, cottage);
   door.castShadow = true;
+  for (const x of [-0.37, 0.37]) mesh(new THREE.BoxGeometry(0.1, 1.15, 0.1), beam, x, 0.88, 1.05, cottage);
+  mesh(new THREE.BoxGeometry(0.85, 0.1, 0.12), beam, 0, 1.44, 1.05, cottage);
+  const awning = mesh(new THREE.BoxGeometry(1.0, 0.07, 0.5), roofTiles, 0, 1.6, 1.25, cottage);
+  awning.rotation.x = 0.35;
+  for (let s2 = 0; s2 < 2; s2++) mesh(new THREE.BoxGeometry(0.9 - s2 * 0.15, 0.12, 0.35 - s2 * 0.12), toon(0xb9b4c4), 0, 0.06 + s2 * 0.12, 1.25 - s2 * 0.06, cottage);
   const glass = new THREE.MeshBasicMaterial({ color: 0xbfe9ff });
   for (const side of [-0.85, 0.85]) {
     mesh(new THREE.BoxGeometry(0.62, 0.62, 0.06), toon(0xffffff), side, 1.35, 1.0, cottage);
     mesh(new THREE.BoxGeometry(0.5, 0.5, 0.07), glass, side, 1.35, 1.0, cottage);
     mesh(new THREE.BoxGeometry(0.06, 0.5, 0.08), toon(0xffffff), side, 1.35, 1.01, cottage);
+    mesh(new THREE.BoxGeometry(0.5, 0.06, 0.08), toon(0xffffff), side, 1.35, 1.01, cottage);
+    for (const s2 of [-1, 1]) {
+      const sh = mesh(new THREE.BoxGeometry(0.24, 0.6, 0.05), shutter, side + s2 * 0.45, 1.35, 1.03, cottage);
+      sh.rotation.y = s2 * 0.25;
+    }
     mesh(new THREE.BoxGeometry(0.7, 0.16, 0.22), toon(0x9c6538), side, 0.97, 1.1, cottage);
     for (let f = 0; f < 4; f++) mesh(head, toon(pick([0xff6fa5, 0xffd93b, 0xff6b5b])), side - 0.24 + f * 0.16, 1.09, 1.12, cottage);
   }
@@ -417,11 +525,15 @@ function buildCartoon(half, base) {
     mesh(new THREE.BoxGeometry(0.06, 0.55, 0.55), toon(0xffffff), side, 1.35, 0, cottage);
     mesh(new THREE.BoxGeometry(0.07, 0.45, 0.45), glass, side, 1.35, 0, cottage);
   }
+  // a round window in the gable
+  const roundWindow = mesh(new THREE.CircleGeometry(0.22, 20), glass, 0, 2.5, 1.01, cottage);
+  mesh(new THREE.TorusGeometry(0.23, 0.04, 6, 20), toon(0xffffff), 0, 2.5, 1.02, cottage);
+  roundWindow.renderOrder = 1;
   contact(cottageAt[0], height(...cottageAt), cottageAt[1], 5, 0.45);
   tall.push(cottage);
 
   // smoke from the chimney
-  const chimneyTop = new THREE.Vector3(0.75, 3.6, -0.4).applyMatrix4(cottage.matrixWorld.compose(cottage.position, cottage.quaternion, cottage.scale));
+  const chimneyTop = new THREE.Vector3(0.75, 3.7, -0.4).applyMatrix4(cottage.matrixWorld.compose(cottage.position, cottage.quaternion, cottage.scale));
   for (let i = 0; i < 6; i++) {
     const puff = k.dot(0xffffff, 0.6, chimneyTop.x, chimneyTop.y, chimneyTop.z, 0.8, root, false);
     animate(() => {
@@ -434,8 +546,9 @@ function buildCartoon(half, base) {
   }
 
   // a white picket fence around the garden
-  const picket = new THREE.BoxGeometry(0.1, 0.55, 0.06);
-  picket.translate(0, 0.27, 0);
+  const picketShape = new THREE.Shape();
+  picketShape.moveTo(-0.05, 0); picketShape.lineTo(0.05, 0); picketShape.lineTo(0.05, 0.5); picketShape.lineTo(0, 0.6); picketShape.lineTo(-0.05, 0.5); picketShape.lineTo(-0.05, 0);
+  const picket = new THREE.ExtrudeGeometry(picketShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1 });
   const fenceSpots = [];
   const fx = cottageAt[0], fz = cottageAt[1];
   const toPit = Math.atan2(-fz, -fx);
@@ -459,19 +572,49 @@ function buildCartoon(half, base) {
   const mill = group();
   standOn(mill, ...hill);
   mill.rotation.y = Math.atan2(-hill[0], -hill[1]);
-  const tower = mesh(new THREE.CylinderGeometry(0.75, 1.25, 3.8, 14), toon(0xfff3e0, { rimStrength: 0.3 }), 0, 1.9, 0, mill);
+  const tower = mesh(new THREE.CylinderGeometry(0.75, 1.2, 3.4, 20), toon(0xfff3e0, { rimStrength: 0.3 }), 0, 2.1, 0, mill);
   tower.castShadow = true;
-  mesh(new THREE.ConeGeometry(1.05, 1.2, 14), toon(0x5d8de8, { rim: 0xd8ecff, rimStrength: 0.4 }), 0, 4.4, 0, mill).castShadow = true;
-  mesh(new THREE.BoxGeometry(0.55, 0.85, 0.1), toon(0x8a5530), 0, 0.45, 1.2, mill);
-  mesh(new THREE.BoxGeometry(0.4, 0.4, 0.08), glass, 0, 2.5, 0.92, mill);
-  const hub = group(0, 3.7, 1.05, mill);
-  mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 12), toon(0x8a5530), 0, 0, 0, hub).rotation.x = Math.PI / 2;
+  const millStone = lumpy(1, 0.2, 1, 0.7);
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i + row * 0.5) / 16 * Math.PI * 2;
+      const st = mesh(millStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0])), Math.cos(a) * (1.28 - row * 0.03), 0.18 + row * 0.3, Math.sin(a) * (1.28 - row * 0.03), mill);
+      st.scale.set(0.26, 0.17, 0.26);
+      st.rotation.y = -a;
+    }
+  }
+  mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.7, 20), toon(0xb0aabc), 0, 0.35, 0, mill);
+  // balcony
+  mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.1, 24), toon(0x9c6538), 0, 2.7, 0, mill).castShadow = true;
+  mesh(new THREE.TorusGeometry(1.22, 0.03, 6, 32), toon(0x8a5530), 0, 3.05, 0, mill).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2;
+    mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 5), toon(0x8a5530), Math.cos(a) * 1.22, 2.88, Math.sin(a) * 1.22, mill);
+  }
+  // cap with a little window
+  const millCap = mesh(new THREE.SphereGeometry(1.0, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x5d8de8, { rim: 0xd8ecff, rimStrength: 0.4 }), 0, 3.8, 0, mill);
+  millCap.scale.y = 0.9;
+  millCap.castShadow = true;
+  mesh(new THREE.SphereGeometry(0.12, 10, 8), toon(0xffd24a), 0, 4.75, 0, mill);
+  mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.12, 20), toon(0x4a74c8), 0, 3.8, 0, mill);
+  // door with a frame and windows
+  mesh(new THREE.BoxGeometry(0.55, 0.85, 0.1), toon(0x8a5530), 0, 1.0, 1.08, mill);
+  mesh(new THREE.BoxGeometry(0.7, 0.1, 0.12), toon(0x6e4224), 0, 1.45, 1.08, mill);
+  for (const y of [2.1, 3.3]) {
+    mesh(new THREE.BoxGeometry(0.36, 0.4, 0.08), glass, 0, y, 1.0 - (y - 2.1) * 0.15, mill);
+    mesh(new THREE.BoxGeometry(0.46, 0.5, 0.06), toon(0xffffff), 0, y, 0.98 - (y - 2.1) * 0.15, mill);
+  }
+  const hub = group(0, 3.85, 1.0, mill);
+  mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.4, 14), toon(0x8a5530), 0, 0, 0, hub).rotation.x = Math.PI / 2;
+  mesh(new THREE.SphereGeometry(0.16, 12, 10), toon(0xffd24a), 0, 0, 0.22, hub);
   const sailFrame = toon(0x9c6538), sailCloth = toon(0xffffff, { rimStrength: 0.2 });
   for (let i = 0; i < 4; i++) {
     const arm = group(0, 0, 0.12, hub);
     arm.rotation.z = i * Math.PI / 2;
-    mesh(new THREE.BoxGeometry(0.1, 2.8, 0.06), sailFrame, 0, 1.45, 0, arm).castShadow = true;
-    const sail = mesh(new THREE.BoxGeometry(0.55, 2.1, 0.03), sailCloth, 0.33, 1.65, 0, arm);
+    mesh(new THREE.BoxGeometry(0.1, 2.9, 0.07), sailFrame, 0, 1.5, 0, arm).castShadow = true;
+    mesh(new THREE.BoxGeometry(0.05, 2.2, 0.05), sailFrame, 0.62, 1.75, 0, arm);
+    for (let r = 0; r < 8; r++) mesh(new THREE.BoxGeometry(0.62, 0.04, 0.05), sailFrame, 0.31, 0.7 + r * 0.3, 0, arm);  // the lattice
+    const sail = mesh(new THREE.BoxGeometry(0.56, 2.1, 0.02), sailCloth, 0.33, 1.75, -0.04, arm);
     sail.castShadow = true;
   }
   animate(dt => { hub.rotation.z += dt * 0.9; });
@@ -480,7 +623,7 @@ function buildCartoon(half, base) {
 
   // sheep grazing on the hill
   const wool = toon(0xffffff, { rim: 0xfff2c8, rimStrength: 0.35 }), face = toon(0x3b3546);
-  const fluff = lumpy(1, 0.35, 1);
+  const fluff = lumpy(1, 0.35, 2);
   for (let i = 0; i < 5; i++) {
     const a = random() * 6, r = between(2.6, 4.6);
     const x = hill[0] + Math.cos(a) * r, z = hill[1] + Math.sin(a) * r;
@@ -489,8 +632,13 @@ function buildCartoon(half, base) {
     standOn(sheep, x, z);
     sheep.rotation.y = random() * 6;
     const body = mesh(fluff, wool, 0, 0.6, 0, sheep);
-    body.scale.set(0.42, 0.36, 0.55);
+    body.scale.set(0.4, 0.34, 0.52);
     body.castShadow = true;
+    for (let p = 0; p < 9; p++) {                       // little curls of wool
+      const a = p / 9 * Math.PI * 2;
+      const curl = mesh(fluff, wool, Math.cos(a) * 0.3, 0.66 + Math.sin(p * 2.3) * 0.12, Math.sin(a) * 0.4, sheep);
+      curl.scale.setScalar(between(0.17, 0.22));
+    }
     const headGroup = group(0, 0.65, 0.52, sheep);
     const muzzle = mesh(new THREE.SphereGeometry(1, 14, 10), face, 0, 0, 0.08, headGroup);
     muzzle.scale.set(0.17, 0.2, 0.22);
@@ -520,11 +668,13 @@ function buildCartoon(half, base) {
   const puffs = [lumpy(1, 0.18, 2), lumpy(1, 0.22, 2)];
   function cloud(x, y, z, size, parent) {
     const c = group(x, y, z, parent);
-    const n = 5 + Math.floor(random() * 3);
+    const n = 9 + Math.floor(random() * 5);
     for (let b = 0; b < n; b++) {
-      const r = between(0.8, 1.4) * (Math.abs(b - n / 2) < 1 ? 1.4 : 1);
-      const puff = mesh(pick(puffs), cloudWhite, (b - n / 2) * 1.05, (r - 1) * 0.6, between(-0.5, 0.5), c);
-      puff.scale.setScalar(r);
+      const across = between(-1, 1), middle = 1 - Math.abs(across);
+      const r = between(0.7, 1.1) * (0.7 + middle * 0.8);
+      const py = middle * between(0.4, 1.2) + (b > n * 0.6 ? 0.6 : 0);
+      const puff = mesh(pick(puffs), cloudWhite, across * 3, py, between(-0.9, 0.9), c);
+      puff.scale.set(r, r * (py < 0.3 ? 0.6 : 1), r);   // flatter at the bottom
     }
     c.scale.set(size, size * 0.8, size);
     return c;
@@ -562,23 +712,25 @@ function buildCartoon(half, base) {
   // ---------- A hot-air balloon, birds and butterflies ----------
 
   const envelopeProfile = [];
-  for (let i = 0; i <= 16; i++) {
-    const a = i / 16 * Math.PI;
+  for (let i = 0; i <= 28; i++) {
+    const a = i / 28 * Math.PI;
     envelopeProfile.push(new THREE.Vector2(Math.sin(a) * (1.6 - 0.55 * (1 - Math.cos(a)) / 2) + 0.01, -Math.cos(a) * 1.9));
   }
   envelopeProfile.reverse();
-  const envelope = new THREE.LatheGeometry(envelopeProfile, 24);
+  const envelope = new THREE.LatheGeometry(envelopeProfile, 48);
   const stripes = [], ep = envelope.attributes.position;
   const red = new THREE.Color(0xff5257), cream = new THREE.Color(0xfff2c2);
   for (let i = 0; i < ep.count; i++) {
-    const c = Math.floor((Math.atan2(ep.getZ(i), ep.getX(i)) + Math.PI) / (Math.PI * 2) * 12 + 0.001) % 2 ? red : cream;
+    const c = Math.floor((Math.atan2(ep.getZ(i), ep.getX(i)) + Math.PI) / (Math.PI * 2) * 12 + 0.5) % 2 ? red : cream;
     stripes.push(c.r, c.g, c.b);
   }
   envelope.setAttribute('color', new THREE.Float32BufferAttribute(stripes, 3));
   envelope.computeVertexNormals();
   const balloon = group();
-  mesh(envelope, toon(0xffffff, { vertexColors: true, flatShading: true, rimStrength: 0.35 }), 0, 0, 0, balloon);
-  mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), toon(0xb07a45), 0, -2.6, 0, balloon);
+  mesh(envelope, toon(0xffffff, { vertexColors: true, rimStrength: 0.35 }), 0, 0, 0, balloon);
+  mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.45, 16), toon(0xb07a45), 0, -2.6, 0, balloon);
+  mesh(new THREE.TorusGeometry(0.34, 0.05, 6, 20), toon(0x8a5530), 0, -2.38, 0, balloon).rotation.x = Math.PI / 2;
+  mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.2, 12), toon(0x5a4a40), 0, -1.75, 0, balloon);
   for (const [x, z] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) {
     mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.75, 4), toon(0x5a4030), x, -2.05, z, balloon);
   }

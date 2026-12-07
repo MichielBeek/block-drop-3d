@@ -1,70 +1,237 @@
-// The Forest world: a sunny clearing in a deep wood.
-// Rolling mossy ground, tall pines, oaks and birches, a pond with a stream and
-// stepping stones, a campfire with log seats, ferns, mossy rocks, deer,
-// sun rays falling through the trees, butterflies and drifting leaves.
+// The Forest world: a quiet clearing in an old wood at golden hour.
+// The low evening sun shines through spruces, beeches and birches. Tall grass waves
+// in the wind, ferns grow between mossy rocks, a campfire crackles beside a log,
+// a small pond mirrors the sky, and dust and leaves drift through the warm light.
 
 function buildForest(half, base) {
-  const { root, random, between, pick, animate, tall, mesh, group, spot } = base;
+  const { random, between, pick, animate, tall, mesh, group, spot } = base;
   const k = World.kit(base);
-  const { toon, smooth, fbm, distanceToLine, contact, lumpy, scatter } = k;
+  const { smooth, fbm, distanceToLine, lumpy, scatter, pbr, surface, cardPicture, cardMaterial, cards, trunkShape } = k;
   const polar = (angle, r) => [Math.cos(angle) * r, Math.sin(angle) * r];
   const C = half + 7;     // the clearing
-  const R = 85;           // the whole ground
+  const R = 95;           // the whole ground
+  const SUN = new THREE.Vector3(17, 11, -13).normalize(); // same place as the theme's sun light
 
-  k.sky({ top: 0x4f9fe3, horizon: 0xeef3d2, bottom: 0x5e7f40, sun: [0.55, 0.4, -0.75], sunColor: 0xfff0c0, sunSize: 0.6, haze: 0.55 });
+  // ---------- Sky and reflections ----------
+
+  k.sky({
+    top: 0x3f5f9e, horizon: 0xf4b066, bottom: 0x3a3424, sun: [SUN.x, SUN.y, SUN.z],
+    sunColor: 0xffc46e, sunSize: 0.35, haze: 0.5, band: 0.18,
+    clouds: 0.4, cloudColor: 0xffc9a0, cloudShade: 0x8f7488, cloudScale: 1.1,
+  });
+  k.environment({ top: 0x5a76b0, horizon: 0xe8a868, bottom: 0x3e3622, sun: [SUN.x, SUN.y, SUN.z], sunColor: 0xffa858, strength: 2 });
+
+  // ---------- Painted surfaces ----------
+
+  const groundDetail = surface({ size: 256, cells: 7, shade(n, m) {
+    const v = 0.72 + 0.28 * (n * 0.65 + m * 0.35);
+    return [255 * v, 250 * v, 235 * v, n * 0.6 + m * 0.4];
+  } });
+  const spruceBark = surface({ size: 128, cells: 3, stretchX: 5, stretchY: 0.6, repeat: [2, 3], shade(n, m) {
+    const crack = smooth(0.42, 0.3, n);
+    const v = 0.55 + 0.45 * n;
+    return [(120 + m * 30) * v * (1 - crack * 0.6), (84 + m * 18) * v * (1 - crack * 0.65), (62 + m * 10) * v * (1 - crack * 0.7), n * 0.8 + m * 0.2];
+  } });
+  const beechBark = surface({ size: 128, cells: 4, stretchX: 1.5, stretchY: 1, repeat: [2, 2], shade(n, m) {
+    const v = 0.75 + 0.25 * n, moss = smooth(0.62, 0.8, m) * 0.5;
+    return [(150 - moss * 60) * v, (148 - moss * 30) * v, (136 - moss * 70) * v, n * 0.4 + m * 0.3];
+  } });
+  const birchBark = surface({ size: 128, cells: 3, stretchX: 0.7, stretchY: 6, repeat: [1, 2], shade(n, m) {
+    const mark = Math.min(1, smooth(0.3, 0.22, n) + smooth(0.83, 0.9, m) * 0.6);
+    const v = (232 - m * 25) * (1 - mark * 0.82);
+    return [v, v * 0.98, v * 0.93, 1 - mark];
+  } });
+  const stone = surface({ size: 128, cells: 5, shade(n, m) {
+    const v = 105 + n * 70 + m * 30, lichen = smooth(0.7, 0.82, m) * 0.35;
+    return [v * (1 + lichen * 0.2), v * (0.98 + lichen * 0.1), v * (0.92 - lichen * 0.3), n * 0.7 + m * 0.3];
+  } });
+
+  const barkOf = picture => pbr(0xffffff, { map: picture.map, bumpMap: picture.bump, bumpScale: 0.06, roughness: 0.95, env: 0.4 });
+  const spruceWood = barkOf(spruceBark), beechWood = barkOf(beechBark), birchWood = barkOf(birchBark);
+  const rockMaterial = pbr(0xffffff, { map: stone.map, bumpMap: stone.bump, bumpScale: 0.08, roughness: 0.9, vertexColors: true, env: 0.5 });
+
+  const rings = cardPicture(128, (g, s) => {           // the cut end of a log
+    g.fillStyle = '#b08a5c';
+    g.fillRect(0, 0, s, s);
+    for (let r = s / 2; r > 2; r -= between(3, 6)) {
+      g.strokeStyle = `rgba(110,72,40,${between(0.25, 0.6)})`;
+      g.lineWidth = between(0.6, 1.6);
+      g.beginPath();
+      g.arc(s / 2 + between(-1, 1), s / 2 + between(-1, 1), r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.strokeStyle = '#6a4a2a';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(s / 2, s / 2, s / 2 - 3, 0, Math.PI * 2);
+    g.stroke();
+  });
+  const woodEnd = pbr(0xffffff, { map: rings, roughness: 0.9, env: 0.3 });
+
+  // Bends a flat card along its length (x), e.g. a drooping branch.
+  function bend(geometry, curve) {
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + curve(p.getX(i)));
+    geometry.computeVertexNormals();
+  }
+
+  // A spruce branch seen from above: a twig full of short needles.
+  const needles = cardPicture(256, (g, s) => {
+    const twig = (x0, y0, angle, length, width) => {
+      const steps = Math.floor(length / 2.2);
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps, x = x0 + Math.cos(angle) * length * t, y = y0 + Math.sin(angle) * length * t;
+        const n = 30 * (1 - t * 0.55) * width;
+        for (const side of [-1, 1]) {
+          const a = angle + side * between(0.9, 1.25);
+          g.strokeStyle = `hsl(${between(85, 105)},${between(35, 50)}%,${between(14, 26) + t * 8}%)`;
+          g.lineWidth = 2.2;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + Math.cos(a) * n, y + Math.sin(a) * n);
+          g.stroke();
+        }
+      }
+      g.strokeStyle = '#4a3220';
+      g.lineWidth = 3 * width;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + Math.cos(angle) * length, y0 + Math.sin(angle) * length);
+      g.stroke();
+    };
+    for (let i = 0; i < 10; i++) {
+      const x = 20 + i * 21, side = i % 2 ? 1 : -1;
+      twig(x, s / 2, side * between(0.5, 0.8), (230 - x) * 0.45, 0.7);
+    }
+    twig(0, s / 2, 0, s - 6, 1);
+  });
+  const spruceNeedles = cardMaterial(needles, { roughness: 0.8 });
+  const branchCard = new THREE.PlaneGeometry(1, 0.85, 4, 1);
+  branchCard.translate(0.5, 0, 0);
+  branchCard.rotateX(-Math.PI / 2);
+  bend(branchCard, x => -0.18 * x * x);
+
+  // A small twig with leaves, for beeches and birches.
+  const leafTwig = (hues, light) => cardPicture(256, (g, s) => {
+    g.strokeStyle = '#4b3a24';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(s / 2, s);
+    g.quadraticCurveTo(s * 0.45, s / 2, s / 2, 20);
+    g.stroke();
+    for (let i = 0; i < 11; i++) {
+      const t = i / 10, y = s - 30 - t * (s - 60), x = s / 2 + Math.sin(t * 3) * 8;
+      const side = i % 2 ? 1 : -1, angle = -Math.PI / 2 + side * between(0.6, 1.2);
+      const length = between(48, 70) * (1 - t * 0.25), width = length * 0.45;
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle + Math.PI / 2);
+      const hue = pick(hues), lit = light + between(-6, 8);
+      const fill = g.createLinearGradient(0, 0, 0, -length);
+      fill.addColorStop(0, `hsl(${hue},45%,${lit - 6}%)`);
+      fill.addColorStop(1, `hsl(${hue + 6},50%,${lit + 6}%)`);
+      g.fillStyle = fill;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(width, -length * 0.45, 0, -length);
+      g.quadraticCurveTo(-width, -length * 0.45, 0, 0);
+      g.fill();
+      g.strokeStyle = `hsla(${hue},40%,${lit + 14}%,0.5)`;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -length * 0.95);
+      g.stroke();
+      g.restore();
+    }
+  });
+  const beechLeaves = cardMaterial(leafTwig([78, 86, 95, 60], 30));
+  const birchLeaves = cardMaterial(leafTwig([58, 66, 74, 48], 40));
+  const leafCard = new THREE.PlaneGeometry(1, 1);
+
+  // A fern frond: a curved stem with leaflets on both sides.
+  const frondPicture = cardPicture(256, (g, s) => {
+    for (let i = 0; i < 26; i++) {
+      const t = i / 26, x = 8 + t * (s - 24), length = 64 * Math.sin(Math.PI * (0.12 + t * 0.85)) * (1 - t * 0.35);
+      for (const side of [-1, 1]) {
+        g.fillStyle = `hsl(${between(82, 96)},${between(40, 55)}%,${between(22, 32)}%)`;
+        g.save();
+        g.translate(x, s / 2);
+        g.rotate(side * 1.25 - 0.15);
+        g.beginPath();
+        g.ellipse(length / 2, 0, length / 2, 5.5 * (1 - t * 0.5), 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+    g.strokeStyle = '#506a26';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, s / 2);
+    g.lineTo(s - 10, s / 2);
+    g.stroke();
+  });
+  const fernMaterial = cardMaterial(frondPicture, { roughness: 0.75 });
+  const frondCard = new THREE.PlaneGeometry(1, 0.42, 6, 1);
+  frondCard.translate(0.5, 0, 0);
+  frondCard.rotateX(-Math.PI / 2);
+  bend(frondCard, x => 0.55 * x - 0.75 * x * x);
+
+  // A single fallen leaf.
+  const oneLeaf = cardPicture(64, (g, s) => {
+    g.fillStyle = '#c8782a';
+    g.beginPath();
+    g.moveTo(s / 2, s - 4);
+    g.quadraticCurveTo(s - 6, s / 2, s / 2, 4);
+    g.quadraticCurveTo(6, s / 2, s / 2, s - 4);
+    g.fill();
+    g.strokeStyle = '#8a4a18';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(s / 2, s - 4);
+    g.lineTo(s / 2, 8);
+    g.stroke();
+  });
 
   // ---------- The shape of the land ----------
 
-  const pond = polar(-1.0, C + 1.2), pondR = 2.6;
-  const streamA = -2.75, streamB = -1.25, streamR = C + 1.2;     // an arc behind the clearing
-  const camp = polar(2.25, half + 4.6);
-  const path = [polar(0.55, half + 2.6), polar(0.4, C), polar(0.7, C + 10), polar(0.45, C + 24), polar(0.6, 70)];
-  const angleIn = (a, from, to) => { const t = ((a - from) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2); return t <= to - from; };
-  const streamDistance = (x, z) => {
-    const a = Math.atan2(z, x);
-    if (angleIn(a, streamA, streamB)) return Math.abs(Math.hypot(x, z) - streamR);
-    const [ax, az] = polar(streamA, streamR), [bx, bz] = polar(streamB, streamR);
-    return Math.min(Math.hypot(x - ax, z - az), Math.hypot(x - bx, z - bz));
-  };
+  const pond = polar(-1.05, C + 1.6), pondR = 2.8;
+  const camp = polar(2.3, half + 4.9);
+  const path = [polar(0.55, half + 2.6), polar(0.4, C), polar(0.75, C + 10), polar(0.45, C + 24), polar(0.6, 75)];
 
   function height(x, z) {
     const r = Math.hypot(x, z);
-    let h = smooth(C, C + 16, r) * (1 + 3 * (fbm(x * 0.045 + 7, z * 0.045 + 1) + 1) / 2);
-    h += smooth(half + 2.4, half + 4.5, r) * 0.18 * fbm(x * 0.35, z * 0.35);
+    let h = smooth(C - 1, C + 18, r) * (0.6 + 3.4 * (fbm(x * 0.04 + 7, z * 0.04 + 1) + 1) / 2);
+    h += smooth(half + 2.4, half + 4.5, r) * 0.22 * fbm(x * 0.3, z * 0.3);
     h *= 1 - 0.6 * smooth(1.6, 0.4, distanceToLine(x, z, path));
     const dp = Math.hypot(x - pond[0], z - pond[1]);
-    h = h * smooth(pondR - 0.4, pondR + 1.5, dp) - 0.7 * smooth(pondR + 0.3, pondR - 1, dp);
-    const ds = streamDistance(x, z);
-    h = h * smooth(0.5, 1.4, ds) - 0.5 * smooth(0.75, 0.25, ds);
+    h = h * smooth(pondR - 0.4, pondR + 1.5, dp) - 0.6 * smooth(pondR + 0.3, pondR - 1, dp);
     return h - 0.06;
   }
 
-  const moss = new THREE.Color(0x4a8a2e), mossLight = new THREE.Color(0x7aae40), shade = new THREE.Color(0x355f26);
-  const litter = new THREE.Color(0xb27a3a), dirt = new THREE.Color(0xa07a4c), dirtEdge = new THREE.Color(0x7d6a3a), bank = new THREE.Color(0x8a7a50);
+  const grassy = new THREE.Color(0x6a7e36), lush = new THREE.Color(0x4f6a2c), litter = new THREE.Color(0x6e5a34);
+  const needlesFloor = new THREE.Color(0x6a4a2c), dirt = new THREE.Color(0x92704c), mud = new THREE.Color(0x4a3a26);
   k.ground({
-    radius: R, rings: 80, sectors: 200, height,
-    paint(x, z, h, slope) {
+    radius: R, rings: 90, sectors: 220, height, uvScale: 0.3,
+    material: pbr(0xffffff, { vertexColors: true, map: groundDetail.map, bumpMap: groundDetail.bump, bumpScale: 0.05, roughness: 1, env: 0.35 }),
+    paint(x, z) {
       const r = Math.hypot(x, z);
-      const n = (fbm(x * 0.3, z * 0.3, 2) + 1) / 2;
-      const c = moss.clone().lerp(mossLight, n * 0.9);
-      c.lerp(shade, smooth(C, C + 10, r) * 0.7 + slope * 0.1);
-      c.lerp(litter, smooth(0.62, 0.8, (fbm(x * 0.12 + 9, z * 0.12, 2) + 1) / 2) * smooth(C - 1, C + 3, r) * 0.8);
-      const dPath = distanceToLine(x, z, path);
-      c.lerp(dirtEdge, smooth(0.95, 0.7, dPath));
-      c.lerp(dirt, smooth(0.75, 0.45, dPath));
-      c.lerp(bank, smooth(pondR + 0.7, pondR + 0.1, Math.hypot(x - pond[0], z - pond[1])));
-      c.lerp(bank, smooth(1.0, 0.6, streamDistance(x, z)));
+      const n = (fbm(x * 0.25, z * 0.25, 2) + 1) / 2;
+      const c = grassy.clone().lerp(lush, n);
+      c.lerp(litter, smooth(C - 1, C + 6, r) * (0.55 + 0.45 * n));
+      c.lerp(needlesFloor, smooth(C + 8, C + 20, r) * 0.7);
+      c.lerp(dirt, smooth(1.0, 0.45, distanceToLine(x, z, path)));
+      c.lerp(mud, smooth(pondR + 0.8, pondR - 0.2, Math.hypot(x - pond[0], z - pond[1])));
+      c.lerp(mud, smooth(1.5, 0.8, Math.hypot(x - camp[0], z - camp[1])) * 0.6);
       return c;
     },
   });
 
-  const keepOut = [[camp, 2.6]];
+  const keepOut = [[camp, 2.7]];
   function free(x, z, gap = 0.4) {
-    const r = Math.hypot(x, z);
-    if (r < half + 2.5 + gap) return false;
+    if (Math.hypot(x, z) < half + 2.5 + gap) return false;
     if (distanceToLine(x, z, path) < 1 + gap) return false;
-    if (Math.hypot(x - pond[0], z - pond[1]) < pondR + 0.8 + gap) return false;
-    if (streamDistance(x, z) < 1 + gap) return false;
+    if (Math.hypot(x - pond[0], z - pond[1]) < pondR + 0.6 + gap) return false;
     return keepOut.every(([[cx, cz], d]) => Math.hypot(x - cx, z - cz) > d + gap);
   }
   function freeSpot(from, to, gap) {
@@ -74,426 +241,401 @@ function buildForest(half, base) {
     }
     return null;
   }
-  const standOn = (object, x, z) => object.position.set(x, height(x, z) - 0.05, z);
+  const standOn = (object, x, z, sink = 0.05) => object.position.set(x, height(x, z) - sink, z);
 
-  // a ring of flat stones around the pit
-  const flat = lumpy(0.35, 0.2, 1, 0.3);
-  scatter(flat, toon(0x9a9c8c, { rimStrength: 0.15 }), 36, (d, i) => {
-    const [x, z] = polar(i / 36 * Math.PI * 2, half * 1.42 + 0.6);
-    d.position.set(x, height(x, z) + 0.03, z);
-    d.rotation.y = random() * 6;
-    d.scale.set(between(0.8, 1.3), 1, between(0.8, 1.2));
-    return pick([0x9a9c8c, 0x8a8f7e, 0xa8a898]);
-  });
+  // ---------- Stones ----------
 
-  // ---------- Water ----------
-
-  const pondWater = mesh(new THREE.CircleGeometry(pondR + 0.5, 48), k.water({ deep: 0x1f5f6e, shallow: 0x4fa3a0, sparkle: 0xeaffd8, scale: 0.8 }), pond[0], -0.3, pond[1]);
-  pondWater.rotation.x = -Math.PI / 2;
-  const streamGeometry = new THREE.RingGeometry(streamR - 0.9, streamR + 0.9, 64, 1, -streamB - 0.05, streamB - streamA + 0.1);
-  streamGeometry.rotateX(-Math.PI / 2);
-  mesh(streamGeometry, k.water({ deep: 0x24687a, shallow: 0x5fb3ae, sparkle: 0xeaffd8, scale: 1.3, speed: 2 }), 0, -0.3, 0);
-  const pad = new THREE.CircleGeometry(0.34, 14, 0.4, Math.PI * 2 - 0.5);
-  pad.rotateX(-Math.PI / 2);
-  scatter(pad, toon(0x4f9a3a), 9, d => {
-    const a = random() * 6, r = between(0.4, pondR - 0.3);
-    d.position.set(pond[0] + Math.cos(a) * r, -0.27, pond[1] + Math.sin(a) * r);
-    d.rotation.y = random() * 6;
-    d.scale.setScalar(between(0.8, 1.4));
-  });
-  // stepping stones across the stream
-  const stepStone = lumpy(0.35, 0.25, 1, 0.45);
-  scatter(stepStone, toon(0x8f9488, { rimStrength: 0.3 }), 4, (d, i) => {
-    const [x, z] = polar(-2.0 + (i % 2) * 0.04, streamR - 0.9 + i * 0.6);
-    d.position.set(x, -0.22, z);
-    d.rotation.y = random() * 6;
-  }, { shadow: true });
-  // reeds at the water's edge
-  const reed = new THREE.CylinderGeometry(0.025, 0.03, 1, 4);
-  reed.translate(0, 0.5, 0);
-  const reedSpots = [];
-  for (let i = 0; i < 40; i++) {
-    const a = random() * 6, r = pondR + between(0.1, 0.5);
-    reedSpots.push([pond[0] + Math.cos(a) * r, pond[1] + Math.sin(a) * r]);
-  }
-  scatter(reed, toon(0x6e8f3a), reedSpots.length, (d, i) => {
-    const [x, z] = reedSpots[i];
-    d.position.set(x, height(x, z) - 0.1, z);
-    d.rotation.set(between(-0.2, 0.2), 0, between(-0.2, 0.2));
-    d.scale.set(1, between(0.7, 1.4), 1);
-  });
-
-  // ---------- Trees ----------
-
-  const bark = toon(0x6e4a2e), birchBark = toon(0xf1eee4, { rimStrength: 0.2 });
-  const trunk = new THREE.CylinderGeometry(0.2, 0.36, 2.6, 9);
-  trunk.translate(0, 1.3, 0);
-  const birchTrunk = new THREE.CylinderGeometry(0.11, 0.16, 4, 8, 8);
-  birchTrunk.translate(0, 2, 0);
-  const birchMarks = [], bt = birchTrunk.attributes.position;
-  for (let i = 0; i < bt.count; i++) {
-    const c = random() < 0.25 ? 0.15 : 1;
-    birchMarks.push(c, c, c * 0.96);
-  }
-  birchTrunk.setAttribute('color', new THREE.Float32BufferAttribute(birchMarks, 3));
-  birchBark.vertexColors = true;
-  const crowns = [lumpy(1, 0.28), lumpy(1, 0.32), lumpy(1, 0.25)];
-  const pineTiers = [0, 1, 2, 3].map(i => {
-    const cone = new THREE.ConeGeometry(1, 1.5, 10, 2);
-    const p = cone.attributes.position;
-    for (let v = 0; v < p.count; v++) {
-      if (p.getY(v) < -0.7) { // a ragged, drooping skirt
-        const a = Math.atan2(p.getZ(v), p.getX(v));
-        p.setY(v, p.getY(v) - 0.15 * Math.abs(Math.sin(a * 5 + i)));
-      }
-    }
-    cone.computeVertexNormals();
-    return cone;
-  });
-  const pineGreens = [0x2c6a3a, 0x356f3c, 0x2f5f38].map(c => toon(c, { rim: 0xe8ffc0, rimStrength: 0.3 }));
-  const oakGreens = [[0x4c8a30, 0x67a33a], [0x5a9634, 0x7cb342], [0x3f7a2c, 0x5c9636], [0xc98a2e, 0xe0a63c]]
-    .map(pair => pair.map(c => toon(c, { rim: 0xfff2b0, rimStrength: 0.35 })));
-  const birchGreen = toon(0x8ccf5a, { rim: 0xffffd0, rimStrength: 0.35 });
-
-  function pine(x, z, s, shadow) {
-    const tree = group();
-    standOn(tree, x, z);
-    mesh(trunk, bark, 0, 0, 0, tree).castShadow = shadow;
-    const green = pick(pineGreens);
-    [[1.7, 1.6], [1.4, 2.6], [1.1, 3.5], [0.75, 4.3]].forEach(([w, y], i) => {
-      const tier = mesh(pineTiers[i], green, 0, y, 0, tree);
-      tier.scale.set(w, 1.2, w);
-      tier.rotation.y = random() * 6;
-      tier.castShadow = shadow;
-    });
-    tree.scale.setScalar(s);
-    return tree;
-  }
-  function oak(x, z, s, shadow) {
-    const tree = group();
-    standOn(tree, x, z);
-    const t = mesh(trunk, bark, 0, 0, 0, tree);
-    t.scale.set(1.3, 1, 1.3);
-    t.castShadow = shadow;
-    const [dark, light] = oakGreens[random() < 0.12 ? 3 : Math.floor(random() * 3)];
-    const crown = group(0, 3.2, 0, tree);
-    [[dark, 1.5, 0, 0, 0], [light, 1.1, 0.8, 0.6, 0.3], [dark, 1.05, -0.9, 0.2, -0.4], [light, 0.9, 0.1, 1.1, -0.5], [dark, 0.85, 0.3, -0.3, 0.9]]
-      .forEach(([m, r, px, py, pz]) => {
-        const ball = mesh(pick(crowns), m, px, py, pz, crown);
-        ball.scale.setScalar(r);
-        ball.castShadow = shadow;
-      });
-    tree.scale.setScalar(s);
-    const phase = random() * 7;
-    animate(() => { crown.rotation.z = Math.sin(k.now() * 0.9 + phase) * 0.025; });
-    return tree;
-  }
-  function birch(x, z, s, shadow) {
-    const tree = group();
-    standOn(tree, x, z);
-    mesh(birchTrunk, birchBark, 0, 0, 0, tree).castShadow = shadow;
-    [[0.9, 0, 3.8, 0], [0.7, 0.45, 4.4, 0.2], [0.65, -0.4, 4.2, -0.3]].forEach(([r, px, py, pz]) => {
-      const ball = mesh(pick(crowns), birchGreen, px, py, pz, tree);
-      ball.scale.set(r, r * 1.3, r);
-      ball.castShadow = shadow;
-    });
-    tree.scale.setScalar(s);
-    return tree;
-  }
-  for (let i = 0; i < 170; i++) {
-    const near = i < 40;
-    const at = near ? freeSpot(C - 1, C + 9, 1.2) : freeSpot(C + 8, 70, 1);
-    if (!at) continue;
-    const kind = random();
-    const s = between(0.85, 1.35);
-    const tree = kind < 0.45 ? pine(at[0], at[1], s, near) : kind < 0.8 ? oak(at[0], at[1], s, near) : birch(at[0], at[1], s, near);
-    tree.rotation.y = random() * 6;
-    if (near) contact(at[0], height(...at), at[1], 4 * s, 0.45);
-    tall.push(tree);
-  }
-
-  // ---------- Rocks, ferns, mushrooms, flowers and grass ----------
-
-  const rockShapes = [lumpy(1, 0.35, 1), lumpy(1, 0.3, 1, 0.7), lumpy(1, 0.4, 1, 0.8)];
-  rockShapes.forEach(g => {
-    const p = g.attributes.position, colors = [];
-    const stone = new THREE.Color(0x8d9184), green = new THREE.Color(0x5f8f34);
-    for (let i = 0; i < p.count; i++) {
-      const c = stone.clone().lerp(green, smooth(0.1, 0.6, p.getY(i)));
+  // a rock: grey stone with moss on top
+  function rockShape(size, squash) {
+    const g = lumpy(size, 0.32, 3, squash);
+    const nrm = g.attributes.normal, colors = [];
+    const grey = new THREE.Color(0xd8d4cc), moss = new THREE.Color(0x6a7a34);
+    for (let i = 0; i < nrm.count; i++) {
+      const c = grey.clone().lerp(moss, smooth(0.35, 0.75, nrm.getY(i)) * between(0.6, 0.9));
       colors.push(c.r, c.g, c.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  });
-  const rockMaterial = toon(0xffffff, { vertexColors: true, rimStrength: 0.25 });
+    return g;
+  }
+  const rockShapes = [rockShape(1, 0.6), rockShape(1, 0.75), rockShape(1, 0.5)];
+  function rock(x, z, size, turn = random() * 6) {
+    const r = mesh(pick(rockShapes), rockMaterial);
+    standOn(r, x, z, size * 0.25);
+    r.scale.set(size * between(0.9, 1.3), size, size * between(0.8, 1.1));
+    r.rotation.set(between(-0.15, 0.15), turn, between(-0.15, 0.15));
+    r.castShadow = r.receiveShadow = true;
+    return r;
+  }
+
+  // flat stones in a ring around the pit
+  const flagShape = rockShape(1, 0.22);
+  for (let i = 0, count = Math.round((half + 2) * 5); i < count; i++) {
+    const a = i / count * Math.PI * 2 + between(-0.05, 0.05);
+    const [x, z] = polar(a, half + between(1.55, 1.9));
+    const f = mesh(flagShape, rockMaterial);
+    f.position.set(x, height(x, z) - 0.04, z);
+    f.scale.set(between(0.42, 0.55), between(0.4, 0.6), between(0.36, 0.48));
+    f.rotation.y = -a + between(-0.3, 0.3);
+    f.receiveShadow = true;
+  }
+
   for (let i = 0; i < 26; i++) {
-    const at = freeSpot(half + 3.5, C + 18, 0.5);
-    if (!at) continue;
-    const s = between(0.4, 1.2);
-    const rock = mesh(pick(rockShapes), rockMaterial, at[0], height(...at) + s * 0.2, at[1]);
-    rock.scale.setScalar(s);
-    rock.rotation.y = random() * 6;
-    rock.castShadow = true;
-    contact(at[0], height(...at), at[1], 2.6 * s);
+    const s = freeSpot(half + 3.5, C + 12, 0.6);
+    if (s) rock(s[0], s[1], between(0.3, 1.0));
+  }
+  for (let i = 0; i < 4; i++) {                      // a few big boulders at the edge
+    const s = freeSpot(C + 1, C + 7, 1.5);
+    if (s) rock(s[0], s[1], between(1.4, 2.2));
   }
 
-  // ferns: drooping fronds in a rosette
-  const frond = new THREE.PlaneGeometry(1.3, 0.32, 8, 1);
-  const fp = frond.attributes.position;
-  for (let i = 0; i < fp.count; i++) {
-    const x = fp.getX(i) + 0.65;
-    fp.setXYZ(i, x, 0.5 * x - 0.45 * x * x, fp.getY(i) * Math.sin(Math.min(1, x / 1.3) * Math.PI));
+  // ---------- Trees ----------
+
+  const up = new THREE.Vector3(0, 1, 0);
+
+  // A spruce: a straight trunk with layers of drooping branches.
+  function spruce(x, z, h) {
+    const tree = group();
+    standOn(tree, x, z, 0.15);
+    tree.rotation.y = random() * 6;
+    const radius = h * 0.028;
+    const trunk = mesh(trunkShape(h * 0.96, radius, radius * 0.12, 0.05, 0.05, 9), spruceWood, 0, 0, 0, tree);
+    trunk.castShadow = trunk.receiveShadow = true;
+    const list = [], spread = h * between(0.26, 0.32);
+    for (let y = h * between(0.15, 0.25); y < h * 0.98; y += between(0.22, 0.3)) {
+      const t = y / h, length = spread * Math.pow(1 - t, 0.9) + 0.35;
+      const count = Math.round(7 + length * 3.5);
+      for (let i = 0; i < count; i++) {
+        const a = i / count * Math.PI * 2 + between(-0.3, 0.3) + y * 2.1;
+        const c = new THREE.Color(0xffffff).lerp(new THREE.Color(0x9aa278), between(0, 0.5) + (1 - t) * 0.3);
+        list.push([0, y + between(-0.08, 0.08), 0, between(-0.35, 0.35), a, between(-0.45, -0.1) - (1 - t) * 0.25, length * between(0.85, 1.1), c]);
+      }
+    }
+    for (let i = 0; i < 5; i++) list.push([0, h * 0.97, 0, 0, i * 1.26, 1.1, 0.5, 0xffffff]);  // the tip
+    cards(branchCard, spruceNeedles, list, true, tree);
+    return tree;
   }
-  frond.computeVertexNormals();
-  const frondSpots = [];
-  for (let i = 0; i < 55; i++) {
-    const at = freeSpot(half + 3, C + 14, 0.2);
-    if (!at) continue;
-    const s = between(0.7, 1.2), turn = random() * 6;
-    for (let f = 0; f < 7; f++) frondSpots.push([at[0], height(...at) + 0.05, at[1], turn + f / 7 * Math.PI * 2, s]);
+
+  // A beech or birch: a trunk that splits into branches with leafy clumps at their ends.
+  function broadleaf(x, z, h, birch) {
+    const tree = group();
+    standOn(tree, x, z, 0.15);
+    tree.rotation.y = random() * 6;
+    const wood = birch ? birchWood : beechWood, leaves = birch ? birchLeaves : beechLeaves;
+    const radius = h * (birch ? 0.025 : 0.045);
+    const stem = h * between(0.38, 0.48);
+    const trunk = mesh(trunkShape(stem + 0.3, radius, radius * 0.75, 0.1, 0.07, 10), wood, 0, 0, 0, tree);
+    trunk.castShadow = trunk.receiveShadow = true;
+    const list = [];
+    const clump = (cx, cy, cz, size, count) => {
+      for (let i = 0; i < count; i++) {
+        const v = new THREE.Vector3(between(-1, 1), between(-0.7, 1), between(-1, 1)).normalize().multiplyScalar(size * Math.cbrt(random()));
+        const depth = v.length() / size;
+        const c = new THREE.Color(0x707860).lerp(new THREE.Color(0xffffff), Math.min(1, 0.35 + depth * 0.65 + Math.max(0, v.y / size) * 0.2));
+        list.push([cx + v.x, cy + v.y, cz + v.z, between(-1.4, 1.4), random() * 6.3, between(-1.2, 1.2), between(0.75, 1.05) * (birch ? 0.8 : 1), c]);
+      }
+    };
+    const arms = birch ? 3 : Math.round(between(4, 6));
+    for (let i = 0; i < arms; i++) {
+      const a = i / arms * Math.PI * 2 + between(-0.4, 0.4);
+      const lean = between(0.35, 0.75) * (birch ? 0.6 : 1);
+      const dir = new THREE.Vector3(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
+      const length = h * between(0.32, 0.45);
+      const start = stem - between(0, 0.6);
+      const arm = mesh(trunkShape(length, radius * 0.6, radius * 0.12, 0.2, 0.05, 7), wood, 0, start, 0, tree);
+      arm.quaternion.setFromUnitVectors(up, dir);
+      arm.castShadow = true;
+      const end = dir.clone().multiplyScalar(length).add(new THREE.Vector3(0, start, 0));
+      const mid = dir.clone().multiplyScalar(length * 0.55).add(new THREE.Vector3(0, start, 0));
+      clump(end.x, end.y, end.z, h * 0.16, birch ? 28 : 38);
+      clump(mid.x * 1.2, mid.y + 0.3, mid.z * 1.2, h * 0.12, birch ? 12 : 18);
+    }
+    clump(0, stem + h * 0.42, 0, h * 0.2, birch ? 26 : 46);              // the crown top
+    cards(leafCard, leaves, list, true, tree);
+    return tree;
   }
-  scatter(frond, toon(0x4f8f2e, { side: THREE.DoubleSide, rim: 0xe8ffb0, rimStrength: 0.3 }), frondSpots.length, (d, i) => {
-    const [x, y, z, turn, s] = frondSpots[i];
-    d.position.set(x, y, z);
-    d.rotation.set(0, turn, between(0, 0.3));
-    d.scale.setScalar(s);
-    return random() < 0.5 ? 0x4f8f2e : 0x67a838;
+
+  // the wall of trees around the clearing
+  for (let i = 0; i < 70; i++) {
+    const s = freeSpot(C + 0.5, C + 22, 1.6);
+    if (!s) continue;
+    const r = Math.hypot(...s);
+    const roll = random();
+    const tree = roll < 0.55 ? spruce(s[0], s[1], between(8, 13) * (0.8 + smooth(C, C + 20, r) * 0.3))
+      : broadleaf(s[0], s[1], between(6.5, 10), roll > 0.82);
+    if (r < C + 14) tall.push(tree);
+  }
+  // far away: a dark forest that fades into the evening haze
+  const farTrees = [];
+  for (let i = 0; i < 420; i++) {
+    const [x, z] = spot(C + 20, R - 8);
+    if (distanceToLine(x, z, path) < 2) continue;
+    farTrees.push([x, height(x, z) - 0.2, z, between(9, 16)]);
+  }
+  const silhouette = cardPicture(256, (g, s) => {
+    g.strokeStyle = '#2a2016';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(s / 2, s);
+    g.lineTo(s / 2, 4);
+    g.stroke();
+    for (let y = s - 30; y > 4; y -= 2.5) {
+      const t = 1 - y / s, width = (1 - t) * s * 0.42 + 4;
+      for (const side of [-1, 1]) {
+        g.strokeStyle = `hsl(${between(85, 110)},${between(22, 34)}%,${between(10, 18)}%)`;
+        g.lineWidth = between(2, 4);
+        g.beginPath();
+        g.moveTo(s / 2, y);
+        const reach = width * between(0.6, 1);
+        g.quadraticCurveTo(s / 2 + side * reach * 0.6, y - 4, s / 2 + side * reach, y + reach * 0.25);
+        g.stroke();
+      }
+    }
   });
-
-  const cap = new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
-  const dot = new THREE.SphereGeometry(0.06, 8, 6);
-  for (let i = 0; i < 18; i++) {
-    const at = freeSpot(half + 3, C + 8, 0.2);
-    if (!at) continue;
-    const shroom = group();
-    standOn(shroom, ...at);
-    mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.36, 8), toon(0xfff3dc), 0, 0.18, 0, shroom);
-    const red = random() < 0.7;
-    const top = mesh(cap, toon(red ? 0xd8332b : 0xb98a4a, { rimStrength: 0.35 }), 0, 0.32, 0, shroom);
-    top.scale.set(0.3, 0.22, 0.3);
-    top.castShadow = true;
-    if (red) for (let d = 0; d < 5; d++) mesh(dot, toon(0xffffff), Math.cos(d * 1.3) * 0.18, 0.46, Math.sin(d * 1.3) * 0.18, shroom).scale.set(1, 0.5, 1);
-    shroom.scale.setScalar(between(0.8, 1.5));
+  const farMaterial = cardMaterial(silhouette, { roughness: 1, env: 0.2 });
+  const farCard = new THREE.PlaneGeometry(1, 1);
+  farCard.translate(0, 0.5, 0);
+  for (const turn of [0, Math.PI / 2]) {
+    scatter(farCard, farMaterial, farTrees.length, (d, i) => {
+      const [x, y, z, h] = farTrees[i];
+      d.position.set(x, y, z);
+      d.scale.set(h * 0.5, h * 1.05, 1);
+      d.rotation.y = i * 1.7 + turn;
+      return new THREE.Color(0xffffff).lerp(new THREE.Color(0x8a8a70), (i % 7) / 10);
+    });
   }
 
-  const bell = new THREE.ConeGeometry(0.07, 0.12, 6, 1, true);
-  const flowerSpots = [];
-  for (let patch = 0; patch < 12; patch++) {
-    const center = freeSpot(half + 3, C + 4, 0.2);
-    if (!center) continue;
-    const color = pick([0x6f8dff, 0xffffff, 0xffe066, 0xc68cff]);
-    for (let i = 0; i < 12; i++) {
-      const x = center[0] + between(-1, 1), z = center[1] + between(-1, 1);
-      if (free(x, z, 0)) flowerSpots.push([x, z, color]);
+  // ---------- Grass, ferns and flowers ----------
+
+  const blades = [];
+  for (let i = 0; i < 32000; i++) {
+    const r = half + 2.2 + Math.pow(random(), 1.4) * (C + 6 - half);
+    const a = random() * Math.PI * 2;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!free(x, z, -0.25) || r < half + 2.15) continue;
+    const thick = smooth(C + 6, C - 1, r) * (0.5 + 0.5 * (fbm(x * 0.4, z * 0.4, 2) + 1) / 2);
+    if (random() > thick + 0.1) continue;
+    blades.push([x, height(x, z) - 0.03, z, between(0.5, 1.35) * (0.6 + thick * 0.5)]);
+  }
+  k.grass(blades, { base: 0x4e6428, tip: 0xbcb85a, height: 0.5, width: 0.09, wind: 0.8 });
+
+  // reeds around the pond
+  const reeds = [];
+  for (let i = 0; i < 500; i++) {
+    const [x, z] = polar(random() * 6.3, pondR + between(-0.3, 0.7));
+    reeds.push([x + pond[0], height(x + pond[0], z + pond[1]), z + pond[1], between(1.6, 2.8)]);
+  }
+  k.grass(reeds, { base: 0x3a4a22, tip: 0x9a9a52, height: 0.6, width: 0.05, wind: 0.5 });
+
+  const fronds = [];
+  for (let i = 0; i < 40; i++) {
+    const s = freeSpot(half + 4, C + 10, 0.3);
+    if (!s) continue;
+    const size = between(0.7, 1.25), y = height(...s) - 0.05;
+    const count = Math.round(between(6, 9));
+    for (let j = 0; j < count; j++) {
+      const c = new THREE.Color(0xffffff).lerp(new THREE.Color(0xb8b070), between(0, 0.6));
+      fronds.push([s[0], y, s[1], between(-0.3, 0.3), j / count * 6.3 + between(-0.2, 0.2), between(-0.15, 0.2), size * between(0.8, 1.1), c]);
     }
   }
-  const stem = new THREE.CylinderGeometry(0.015, 0.015, 0.3, 3);
-  stem.translate(0, 0.15, 0);
-  scatter(stem, toon(0x3f7a2c), flowerSpots.length, (d, i) => {
-    const [x, z] = flowerSpots[i];
-    d.position.set(x, height(x, z) - 0.02, z);
-  });
-  scatter(bell, toon(0xffffff, { side: THREE.DoubleSide, rimStrength: 0.2 }), flowerSpots.length, (d, i) => {
-    const [x, z, color] = flowerSpots[i];
-    d.position.set(x, height(x, z) + 0.28, z);
-    d.rotation.set(Math.PI + between(-0.4, 0.4), 0, between(-0.4, 0.4));
-    return color;
-  });
+  cards(frondCard, fernMaterial, fronds, true);
 
-  const blade = new THREE.ConeGeometry(0.06, 0.5, 3);
-  blade.translate(0, 0.25, 0);
-  const tufts = [];
-  for (let i = 0; i < 380; i++) {
-    const at = freeSpot(half + 2.6, C + 12, 0);
-    if (at) for (let b = 0; b < 3; b++) tufts.push([at[0] + between(-0.12, 0.12), at[1] + between(-0.12, 0.12)]);
+  // small wildflowers in the grass
+  const petals = new THREE.IcosahedronGeometry(0.05, 0);
+  const flowers = [];
+  for (let i = 0; i < 260; i++) {
+    const s = freeSpot(half + 2.8, C + 2, 0);
+    if (s) flowers.push([s[0], height(...s) + between(0.25, 0.45), s[1], pick([0xf4ecd8, 0xe8c84a, 0xb88ad0, 0xf0f0f0])]);
   }
-  scatter(blade, toon(0x5e9a36, { rimStrength: 0.2 }), tufts.length, (d, i) => {
-    const [x, z] = tufts[i];
-    d.position.set(x, height(x, z) - 0.03, z);
-    d.rotation.set(between(-0.35, 0.35), random() * 6, between(-0.35, 0.35));
-    d.scale.set(1, between(0.7, 1.5), 1);
-    return pick([0x5e9a36, 0x77b041, 0x4c8a30]);
+  scatter(petals, pbr(0xffffff, { roughness: 0.7, env: 0.2 }), flowers.length, (d, i) => {
+    const [x, y, z, c] = flowers[i];
+    d.position.set(x, y, z);
+    d.scale.set(1.2, 0.5, 1.2);
+    return c;
   });
 
-  // ---------- A fallen log and a stump ----------
+  // ---------- The pond ----------
 
-  const logAt = polar(-0.15, C + 2.2);
-  const log = group();
-  standOn(log, ...logAt);
-  log.rotation.y = 0.9;
-  const trunkSide = mesh(new THREE.CylinderGeometry(0.42, 0.48, 4, 12), bark, 0, 0.38, 0, log);
-  trunkSide.rotation.z = Math.PI / 2;
-  trunkSide.castShadow = true;
-  for (const side of [-2, 2]) {
-    const ring = mesh(new THREE.CircleGeometry(0.42, 16), toon(0xd8b07a), side * 1.001, 0.38, 0, log);
-    ring.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+  const water = mesh(new THREE.CircleGeometry(pondR + 0.4, 48), k.water({
+    deep: 0x1c2618, shallow: 0x4a5236, sparkle: 0xffd496, opacity: 0.95, scale: 0.9, speed: 0.5, sky: 0xf0b878, mirror: 0.75,
+  }), pond[0], -0.32, pond[1]);
+  water.rotation.x = -Math.PI / 2;
+  const pad = new THREE.CircleGeometry(0.28, 14, 0.3, Math.PI * 2 - 0.3);
+  pad.rotateX(-Math.PI / 2);
+  const padMaterial = pbr(0x4a6a2a, { roughness: 0.5, env: 0.8 });
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = polar(random() * 6.3, between(0.4, pondR - 0.3));
+    const p = mesh(pad, padMaterial, pond[0] + x, -0.31, pond[1] + z);
+    p.rotation.y = random() * 6;
+    p.scale.setScalar(between(0.7, 1.3));
   }
-  const mossCap = mesh(lumpy(1, 0.3, 1), toon(0x6fa83a), 0.3, 0.72, 0, log);
-  mossCap.scale.set(1.6, 0.18, 0.4);
-  for (let i = 0; i < 3; i++) mesh(cap, toon(0xe8b36a), -1.2 + i * 0.35, 0.65, 0.35, log).scale.set(0.14, 0.08, 0.14);
-  contact(logAt[0], height(...logAt), logAt[1], 4.5);
+  for (let i = 0; i < 7; i++) {
+    const [x, z] = polar(random() * 6.3, pondR + between(0.3, 1.1));
+    rock(pond[0] + x, pond[1] + z, between(0.25, 0.5));
+  }
 
-  const stumpAt = freeSpot(half + 4, C, 1);
-  if (stumpAt) {
-    const stump = group();
-    standOn(stump, ...stumpAt);
-    mesh(new THREE.CylinderGeometry(0.5, 0.65, 0.6, 12), bark, 0, 0.3, 0, stump).castShadow = true;
-    mesh(new THREE.CircleGeometry(0.5, 16), toon(0xd8b07a), 0, 0.61, 0, stump).rotation.x = -Math.PI / 2;
-    contact(stumpAt[0], height(...stumpAt), stumpAt[1], 1.8);
+  // ---------- Fallen logs and a stump ----------
+
+  function log(x, z, length, radius, turn) {
+    const holder = group();
+    standOn(holder, x, z, radius * 0.3);
+    holder.position.y += radius;
+    holder.rotation.y = turn;
+    const body = mesh(trunkShape(length, radius, radius * 0.9, 0.05, 0.06, 12), beechWood, 0, 0, 0, holder);
+    body.rotation.z = Math.PI / 2;
+    body.position.x = length / 2;
+    body.castShadow = body.receiveShadow = true;
+    for (const side of [-1, 1]) {
+      const end = mesh(new THREE.CircleGeometry(radius * 0.92, 18), woodEnd, side * length / 2, 0, 0, holder);
+      end.rotation.y = side * Math.PI / 2;
+    }
+    return holder;
   }
+  log(...polar(1.75, half + 5.5), 2.8, 0.3, 0.6);
+  log(...polar(2.95, half + 5.0), 2.2, 0.26, -0.5);
+  const stump = mesh(trunkShape(0.6, 0.5, 0.42, 0.02, 0.12, 14), spruceWood);
+  standOn(stump, ...polar(-2.3, half + 5.4), 0.05);
+  stump.castShadow = stump.receiveShadow = true;
+  const top = mesh(new THREE.CircleGeometry(0.43, 18), woodEnd, stump.position.x, stump.position.y + 0.6, stump.position.z);
+  top.rotation.x = -Math.PI / 2;
 
   // ---------- The campfire ----------
 
   const fire = group();
-  standOn(fire, ...camp);
-  const ringStone = lumpy(0.22, 0.3, 1, 0.7);
+  standOn(fire, ...camp, 0);
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * Math.PI * 2;
-    mesh(ringStone, toon(0x8a8a82), Math.cos(a) * 0.65, 0.08, Math.sin(a) * 0.65, fire);
+    const s = mesh(pick(rockShapes), rockMaterial, Math.cos(a) * 0.55, 0.05, Math.sin(a) * 0.55, fire);
+    s.scale.set(0.2, 0.17, 0.16);
+    s.rotation.y = -a;
+    s.castShadow = true;
   }
-  for (let i = 0; i < 4; i++) {
-    const wood = mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 6), toon(0x5a3a22), 0, 0.2, 0, fire);
-    wood.rotation.set(0.9, i * Math.PI / 2, 0);
+  for (let i = 0; i < 4; i++) {                            // logs leaning together
+    const a = i / 4 * Math.PI * 2 + 0.4;
+    const l = mesh(trunkShape(0.85, 0.07, 0.05, 0.05, 0.05, 7), beechWood, Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34, fire);
+    l.quaternion.setFromUnitVectors(up, new THREE.Vector3(-Math.cos(a) * 0.6, 0.8, -Math.sin(a) * 0.6).normalize());
+    l.castShadow = true;
   }
-  const flames = [[0xff6a1a, 0.5, 0.9], [0xffa52a, 0.36, 0.7], [0xfff07a, 0.2, 0.45]].map(([color, r, h]) => {
-    const cone = mesh(new THREE.ConeGeometry(r, h, 10), k.additive(color, 0.9), 0, 0.2 + h / 2, 0, fire);
-    return [cone, h];
+  const embers = mesh(new THREE.CircleGeometry(0.4, 16), k.glow(0xff5a1a), 0, 0.03, 0, fire);
+  embers.rotation.x = -Math.PI / 2;
+  const flamePicture = cardPicture(64, (g, s) => {
+    const fade = g.createRadialGradient(s / 2, s * 0.68, 1, s / 2, s * 0.6, s / 2);
+    fade.addColorStop(0, 'rgba(255,250,210,1)');
+    fade.addColorStop(0.3, 'rgba(255,190,70,0.9)');
+    fade.addColorStop(0.65, 'rgba(255,90,20,0.45)');
+    fade.addColorStop(1, 'rgba(255,40,0,0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, s, s);
   });
-  const fireGlow = k.dot(0xff8a2a, 3.2, 0, 0.6, 0, 0.6, fire);
+  const flames = [];
+  for (let i = 0; i < 7; i++) {
+    const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flamePicture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    f.userData = { phase: random() * 6, x: between(-0.12, 0.12), z: between(-0.12, 0.12) };
+    fire.add(f);
+    flames.push(f);
+  }
+  const smokes = [];
+  for (let i = 0; i < 6; i++) {
+    const puff = k.dot(0x6a625a, 0.6, 0, 0, 0, 0.25, fire, false);
+    puff.userData.age = i / 6;
+    smokes.push(puff);
+  }
+  const fireLight = new THREE.PointLight(0xff8a3a, 1.6, 9, 1.6);
+  fireLight.position.set(0, 0.8, 0);
+  fire.add(fireLight);
+  animate(dt => {
+    const t = k.now();
+    for (const f of flames) {
+      const u = f.userData, p = (t * 1.6 + u.phase) % 1;
+      f.position.set(u.x, 0.2 + p * 0.55, u.z);
+      const size = (1 - p) * 0.55 + 0.1;
+      f.scale.set(size * 0.7, size * 1.1, 1);
+      f.material.opacity = Math.sin(p * Math.PI) * 0.95;
+    }
+    for (const puff of smokes) {
+      const age = (puff.userData.age + dt * 0.18) % 1;
+      puff.userData.age = age;
+      puff.position.set(Math.sin(age * 4 + t * 0.3) * 0.2 * age, 0.9 + age * 3.2, age * 0.6);
+      puff.scale.setScalar(0.4 + age * 1.6);
+      puff.material.opacity = Math.sin(age * Math.PI) * 0.18;
+    }
+    fireLight.intensity = 1.4 + Math.sin(t * 13) * 0.15 + Math.sin(t * 23.7) * 0.12 + Math.sin(t * 5.3) * 0.1;
+    embers.material.color.setHSL(0.04, 1, 0.45 + Math.sin(t * 7) * 0.05);
+  });
+
+  // ---------- Light and air ----------
+
+  // golden shafts of light falling between the trees
+  const sunTurn = Math.atan2(SUN.x, SUN.z);
+  for (let i = 0; i < 7; i++) {
+    const [x, z] = spot(half + 3, C + 6);
+    k.ray(0xffb860, x, 9 + random() * 3, z, between(0.8, 1.8), between(14, 20), 1.0, sunTurn + Math.PI / 2, between(0.05, 0.09));
+  }
+
+  // dust glittering in the sunlight
+  const dust = k.specks(0xffd49a, 320, () => {
+    const [x, z] = spot(half + 1, C + 5);
+    return new THREE.Vector3(x, between(0.3, 5), z);
+  }, 0.09, 0.7);
+  animate(() => {
+    dust.rotation.y = k.now() * 0.01;
+    dust.position.y = Math.sin(k.now() * 0.4) * 0.15;
+  });
+
+  // fireflies waking up at the edge of the wood
+  const flies = [];
+  for (let i = 0; i < 26; i++) {
+    const [x, z] = spot(C - 2, C + 6);
+    const f = k.dot(0xd8ff70, 0.3, x, 0, z, 0);
+    f.userData = { x, z, y: height(x, z) + between(0.4, 1.6), phase: random() * 10, speed: between(0.3, 0.7) };
+    flies.push(f);
+  }
   animate(() => {
     const t = k.now();
-    flames.forEach(([cone, h], i) => {
-      const flick = 1 + Math.sin(t * 13 + i * 2) * 0.12 + Math.sin(t * 7.3 + i) * 0.08;
-      cone.scale.set(1, flick, 1);
-      cone.position.y = 0.2 + h * flick / 2;
-      cone.rotation.y = t * (i + 1);
-    });
-    fireGlow.material.opacity = 0.5 + Math.sin(t * 11) * 0.1;
+    for (const f of flies) {
+      const u = f.userData;
+      f.position.set(u.x + Math.sin(t * u.speed + u.phase) * 0.6, u.y + Math.sin(t * 0.9 + u.phase) * 0.25, u.z + Math.cos(t * u.speed * 0.8 + u.phase) * 0.6);
+      f.material.opacity = Math.max(0, Math.sin(t * 1.3 + u.phase * 3)) * 0.9;
+    }
   });
-  const sparks = k.specks(0xffb040, 24, () => new THREE.Vector3(camp[0], 0.5, camp[1]), 0.12, 1);
-  animate(dt => {
-    const p = sparks.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      let y = p.getY(i) + dt * (1 + (i % 4) * 0.4);
-      let x = camp[0] + Math.sin(k.now() * 2 + i) * 0.25 * (y - 0.4);
-      if (y > 3.2) y = 0.4;
-      p.setXYZ(i, x, height(...camp) + y, camp[1] + Math.cos(k.now() * 1.7 + i * 2) * 0.2 * (y - 0.4));
-    }
-    p.needsUpdate = true;
-  });
-  for (let i = 0; i < 5; i++) {
-    const puff = k.dot(0xd8d4cc, 0.6, camp[0], 1.4, camp[1], 0.5, root, false);
-    animate(() => {
-      const life = (k.now() * 0.2 + i / 5) % 1;
-      puff.position.set(camp[0] + life * 0.8, height(...camp) + 1.2 + life * 3.5, camp[1] - life * 0.4);
-      const s = 0.4 + life * 1.6;
-      puff.scale.set(s, s, 1);
-      puff.material.opacity = 0.45 * (1 - life);
-    });
-  }
-  // two logs to sit on
-  for (const turn of [0.9, -0.7]) {
-    const [sx, sz] = [camp[0] + Math.cos(turn + 2.25) * 1.7, camp[1] + Math.sin(turn + 2.25) * 1.7];
-    const seat = mesh(new THREE.CylinderGeometry(0.26, 0.28, 1.6, 10), bark, sx, height(sx, sz) + 0.22, sz);
-    seat.rotation.set(0, -(turn + 2.25), Math.PI / 2);
-    seat.castShadow = true;
-    contact(sx, height(sx, sz), sz, 2);
-  }
-  contact(camp[0], height(...camp), camp[1], 2.2, 0.45);
 
-  // ---------- Deer ----------
-
-  const fur = toon(0xa8693c, { rim: 0xffe2b0, rimStrength: 0.35 }), legs = toon(0x7a4a28);
-  const body = lumpy(1, 0.12, 2);
-  for (let i = 0; i < 2; i++) {
-    const at = freeSpot(C + 1, C + 6, 0.5);
-    if (!at) continue;
-    const deer = group();
-    standOn(deer, ...at);
-    deer.rotation.y = Math.atan2(-at[0], -at[1]) + between(-0.8, 0.8);
-    const torso = mesh(body, fur, 0, 1.05, 0, deer);
-    torso.scale.set(0.32, 0.34, 0.7);
-    torso.castShadow = true;
-    const neck = group(0, 1.25, 0.55, deer);
-    const neckPiece = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.6, 8), fur, 0, 0.25, 0, neck);
-    neckPiece.castShadow = true;
-    const headPiece = mesh(body, fur, 0, 0.58, 0.12, neck);
-    headPiece.scale.set(0.13, 0.13, 0.24);
-    mesh(new THREE.SphereGeometry(0.04, 8, 6), toon(0x1a1410), 0, 0.56, 0.36, neck);
-    for (const side of [-0.12, 0.12]) {
-      const ear = mesh(new THREE.ConeGeometry(0.05, 0.18, 6), fur, side, 0.72, 0.05, neck);
-      ear.rotation.z = -side * 4;
-    }
-    for (const [lx, lz] of [[-0.15, -0.45], [0.15, -0.45], [-0.15, 0.45], [0.15, 0.45]]) {
-      mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.9, 6), legs, lx, 0.45, lz, deer);
-    }
-    mesh(new THREE.SphereGeometry(0.08, 8, 6), toon(0xffffff), 0, 1.2, -0.7, deer);
-    contact(at[0], height(...at), at[1], 1.8, 0.45);
-    const phase = random() * 9;
-    animate(() => {
-      const graze = Math.max(0, Math.sin(k.now() * 0.4 + phase));
-      neck.rotation.x = 0.15 + graze * 1.4;
-    });
-    tall.push(deer);
-  }
-
-  // ---------- Light, leaves and life in the air ----------
-
-  for (let i = 0; i < 7; i++) {
-    const [x, z] = spot(C - 2, C + 6);
-    k.ray(0xfff0b0, x, 14, z, between(2, 3.5), 18, 0.45, -0.6, between(0.04, 0.07));
-  }
-  const pollen = k.specks(0xfff4c0, 90, () => {
-    const [x, z] = spot(half + 2, C + 6);
-    return new THREE.Vector3(x, between(0.5, 6), z);
-  }, 0.14, 0.75);
-  animate(() => { pollen.rotation.y = k.now() * 0.015; });
-
-  const leaf = new THREE.CircleGeometry(0.16, 6);
-  leaf.scale(1, 0.55, 1);
-  const autumn = [0xd9a33a, 0xc4672c, 0x8fbf45].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+  // leaves twirling down from the trees
+  const leafMaterial = cardMaterial(oneLeaf, { roughness: 0.8 });
+  const fallingLeaves = [];
   for (let i = 0; i < 40; i++) {
-    const [x, z] = spot(half + 1.5, C + 6);
-    const falling = mesh(leaf, pick(autumn), x, 0, z);
-    const start = random() * 11, speed = between(0.5, 1.1), phase = random() * 7;
-    animate(() => {
-      const t = k.now();
-      falling.position.y = 11 - ((start + t * speed) % 11);
-      falling.position.x = x + Math.sin(t + phase) * 1.2;
-      falling.rotation.set(t * 1.5 + phase, t + phase, 0);
-    });
+    const [x, z] = spot(half + 2, C + 4);
+    fallingLeaves.push({ x, z, y: between(0, 9), phase: random() * 6, speed: between(0.5, 0.9), color: pick([0xffffff, 0xffd08a, 0xd8e070, 0xf0a060]) });
   }
+  const leafCopies = scatter(new THREE.PlaneGeometry(0.16, 0.16), leafMaterial, fallingLeaves.length, (d, i) => fallingLeaves[i].color);
+  const dummy = new THREE.Object3D();
+  animate(dt => {
+    const t = k.now();
+    fallingLeaves.forEach((l, i) => {
+      l.y -= dt * l.speed;
+      if (l.y < height(l.x, l.z)) l.y = between(7, 10);
+      dummy.position.set(l.x + Math.sin(t * 1.3 + l.phase) * 0.6, l.y, l.z + Math.cos(t + l.phase) * 0.4);
+      dummy.rotation.set(t * 2 + l.phase, t * 1.4, t * 0.7 + l.phase);
+      dummy.updateMatrix();
+      leafCopies.setMatrixAt(i, dummy.matrix);
+    });
+    leafCopies.instanceMatrix.needsUpdate = true;
+  });
 
-  const wing = new THREE.CircleGeometry(0.18, 12);
-  wing.translate(0.18, 0, 0);
-  wing.rotateX(-Math.PI / 2);
+  // birds flying home far away
+  const wing = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.5, 0, 0.12), new THREE.Vector3(0, 0, 0.25)]);
+  const birdMaterial = new THREE.MeshBasicMaterial({ color: 0x2a2018, side: THREE.DoubleSide });
   for (let i = 0; i < 6; i++) {
-    const color = new THREE.MeshBasicMaterial({ color: pick([0xffffff, 0xffd23f, 0x7fb2ff, 0xff9f43]), side: THREE.DoubleSide });
-    const fly = group();
-    const left = mesh(wing, color, 0, 0, 0, fly), right = mesh(wing, color, 0, 0, 0, fly);
-    right.scale.x = -1;
-    const r = between(half + 2.5, C + 2), phase = random() * 7, speed = between(0.2, 0.4);
-    animate(() => {
-      const t = k.now(), a = t * speed + phase;
-      fly.position.set(Math.cos(a) * r, 1.1 + Math.sin(a * 5) * 0.4, Math.sin(a) * r);
-      fly.rotation.y = -a;
-      left.rotation.z = Math.sin(t * 14 + phase) * 1.1;
-      right.rotation.z = -left.rotation.z;
-    });
-  }
-
-  const birdWing = new THREE.BoxGeometry(0.6, 0.04, 0.2);
-  birdWing.translate(0.3, 0, 0);
-  for (let i = 0; i < 5; i++) {
     const bird = group();
-    const left = mesh(birdWing, toon(0x3a3020), 0, 0, 0, bird), right = mesh(birdWing, toon(0x3a3020), 0, 0, 0, bird);
+    const left = mesh(wing, birdMaterial, 0, 0, 0, bird), right = mesh(wing, birdMaterial, 0, 0, 0, bird);
     right.scale.x = -1;
-    const r = between(C + 4, C + 25), h = between(11, 17), phase = random() * 7, speed = between(0.08, 0.15);
+    const radius = between(40, 60), height0 = between(16, 24), speed = between(0.04, 0.06), phase = random() * 6;
+    bird.scale.setScalar(1.6);
     animate(() => {
-      const t = k.now(), a = t * speed + phase;
-      bird.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+      const t = k.now(), a = phase + t * speed;
+      bird.position.set(Math.cos(a) * radius, height0 + Math.sin(t * 0.3 + phase), Math.sin(a) * radius);
       bird.rotation.y = -a;
-      left.rotation.z = Math.sin(t * 6 + phase) * 0.6;
-      right.rotation.z = -left.rotation.z;
+      const flap = Math.sin(t * 9 + phase) * 0.6;
+      left.rotation.z = flap;
+      right.rotation.z = -flap;
     });
   }
 
