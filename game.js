@@ -5,7 +5,7 @@
 const HEIGHT = 12;          // layers in the pit
 const FALL_SECONDS = 1;     // time per step down
 const FAST_SECONDS = 0.07;  // time per step while Shift is held
-const LAYER_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more layers at once
+const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
 
 const PIECES = [
   { name: 'Dot',    cells: [[0, 0, 0]] },
@@ -156,19 +156,52 @@ function lockPiece() {
     endGame();
     return;
   }
-  clearFullLayers();
+  clearFullLines();
   drawStack();
   spawnPiece();
 }
 
-function clearFullLayers() {
-  const kept = layers.filter(layer => !layer.every(row => row.every(v => v !== null)));
-  const count = HEIGHT - kept.length;
-  if (count === 0) return;
-  while (kept.length < HEIGHT) kept.push(emptyLayer());
-  layers = kept;
-  cleared += count;
-  score += LAYER_POINTS[Math.min(count, LAYER_POINTS.length - 1)];
+// Every cell that is part of a full line along x or along y, as "x,y,z" texts.
+function fullLineCells() {
+  const found = new Set();
+  let lines = 0;
+  const check = line => {
+    if (line.every(([x, y, z]) => layers[z][y][x] !== null)) {
+      lines++;
+      line.forEach(cell => found.add(cell.join()));
+    }
+  };
+  const across = Array.from({ length: size }, (_, i) => i);
+  for (let z = 0; z < HEIGHT; z++) {
+    for (let i = 0; i < size; i++) {
+      check(across.map(x => [x, i, z])); // line along x
+      check(across.map(y => [i, y, z])); // line along y
+    }
+  }
+  return { found, lines };
+}
+
+// Removes full lines; the blocks above each removed cube drop down.
+// Dropping can complete new lines, so keep going until there are none.
+function clearFullLines() {
+  let total = 0;
+  let { found, lines } = fullLineCells();
+  while (lines > 0) {
+    total += lines;
+    // Collect everything before removing, so two crossing lines both count.
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const column = layers
+          .map(layer => layer[y][x])
+          .filter((_, z) => !found.has(`${x},${y},${z}`));
+        for (let z = 0; z < HEIGHT; z++) layers[z][y][x] = column[z] ?? null;
+      }
+    }
+    ({ found, lines } = fullLineCells());
+  }
+  if (total === 0) return;
+  cleared += total;
+  score += LINE_POINTS[Math.min(total, LINE_POINTS.length - 1)];
   updateScore();
 }
 
@@ -455,7 +488,7 @@ const sizeSelect = document.getElementById('size-select');
 
 function updateScore() {
   document.getElementById('score').textContent = score;
-  document.getElementById('layers').textContent = cleared;
+  document.getElementById('lines').textContent = cleared;
 }
 
 function startGame() {
