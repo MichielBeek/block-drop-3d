@@ -10,7 +10,14 @@
   <header id="topbar">
     <div class="stat">Score <strong id="score">0</strong></div>
     <div class="stat">Lines <strong id="lines">0</strong></div>
-    <button id="settings-button" type="button" aria-label="Settings">&#9881; Settings</button>
+    <label class="stat">Speed
+      <input id="speed" type="range" min="1" max="10" value="3">
+      <strong id="speed-value">3</strong>
+    </label>
+    <div class="tools">
+      <button id="view-button" type="button" title="Reset the camera">&#8634; View</button>
+      <button id="settings-button" type="button" title="Settings">&#9881; Settings</button>
+    </div>
   </header>
 
   <main id="stage"></main>
@@ -21,9 +28,9 @@
       <p>Fill a straight line, left to right or front to back, to clear it.</p>
       <ul>
         <li><b>Point with the mouse</b> to move the block</li>
-        <li><b>Scroll wheel</b> to spin it flat</li>
-        <li><b>Left-click</b> to tip it forward</li>
-        <li><b>Right-click</b> to tip it sideways</li>
+        <li><b>Right-click</b> to spin it flat (or scroll)</li>
+        <li><b>Hold right and flick</b> up, down, left or right to tip it</li>
+        <li><b>Hold left and drag</b> to turn the camera</li>
         <li><b>Space</b> to drop it at once</li>
         <li><b>Arrow keys</b> also move, <b>Shift</b> falls faster</li>
       </ul>

@@ -3,7 +3,6 @@
 // Three.js uses "y is up", so toWorld() below translates between the two.
 
 const HEIGHT = 12;          // layers in the pit
-const FALL_SECONDS = 1;     // time per step down
 const FAST_SECONDS = 0.07;  // time per step while Shift is held
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
 
@@ -29,8 +28,14 @@ let running = false;    // false on the start and game over screens
 let paused = false;     // true while the settings menu is open
 let fallTimer = 0;
 let fastFall = false;
+let speed = 3;          // 1 (slow) to 10 (fast), set with the slider
 
 // ---------- Rules ----------
+
+// Seconds per step down. Speed 3 is about one step per second.
+function fallSeconds() {
+  return 1.6 * Math.pow(0.8, speed - 1);
+}
 
 function emptyLayer() {
   return Array.from({ length: size }, () => Array(size).fill(null));
@@ -266,46 +271,55 @@ function addCube(group, position, material, edgeMaterial) {
   group.add(cube);
 }
 
-// The floor and the three walls you can see (the front stays open).
+// The floor and four walls. Walls between you and the pit are hidden.
+let walls = [];
+
 function buildPit() {
-  pitGroup.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); });
+  pitGroup.traverse(o => {
+    if (o.geometry) { o.geometry.dispose(); o.material.dispose(); }
+  });
   pitGroup.clear();
 
   const half = size / 2;
-  const addPlane = (w, h, color, opacity, position, rotX, rotY) => {
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({
-        color, transparent: opacity < 1, opacity,
-        side: THREE.DoubleSide, depthWrite: opacity === 1,
-      }));
-    mesh.position.set(...position);
-    mesh.rotation.set(rotX, rotY, 0);
-    pitGroup.add(mesh);
-  };
-  addPlane(size, size, theme.floor, 1, [0, -0.02, 0], -Math.PI / 2, 0);
-  addPlane(size, HEIGHT, theme.wall, theme.wallOpacity, [0, HEIGHT / 2, -half], 0, 0);
-  addPlane(size, HEIGHT, theme.wall, theme.wallOpacity, [-half, HEIGHT / 2, 0], 0, Math.PI / 2);
-  addPlane(size, HEIGHT, theme.wall, theme.wallOpacity, [half, HEIGHT / 2, 0], 0, Math.PI / 2);
+  const plane = (w, h, color, opacity) => new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({
+      color, transparent: opacity < 1, opacity,
+      side: THREE.DoubleSide, depthWrite: opacity === 1,
+    }));
+  const gridLines = pairs => new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(pairs.map(p => new THREE.Vector3(...p))),
+    new THREE.LineBasicMaterial({ color: theme.grid, transparent: true, opacity: 0.45 }));
 
-  const points = [];
-  const line = (a, b) => points.push(new THREE.Vector3(...a), new THREE.Vector3(...b));
+  const floor = plane(size, size, theme.floor, 1);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.02;
+  const floorLines = [];
   for (let i = 0; i <= size; i++) {
     const p = i - half;
-    line([p, 0, -half], [p, 0, half]);          // floor
-    line([-half, 0, p], [half, 0, p]);          // floor
-    line([p, 0, -half], [p, HEIGHT, -half]);    // back wall
-    line([-half, 0, p], [-half, HEIGHT, p]);    // left wall
-    line([half, 0, p], [half, HEIGHT, p]);      // right wall
+    floorLines.push([p, 0, -half], [p, 0, half], [-half, 0, p], [half, 0, p]);
   }
-  for (let z = 1; z <= HEIGHT; z++) {
-    line([-half, z, -half], [half, z, -half]);
-    line([-half, z, -half], [-half, z, half]);
-    line([half, z, -half], [half, z, half]);
-  }
-  pitGroup.add(new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: theme.grid, transparent: true, opacity: 0.45 })));
+  pitGroup.add(floor, gridLines(floorLines));
+
+  walls = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([nx, nz]) => {
+    const wall = new THREE.Group();
+    const face = plane(size, HEIGHT, theme.wall, theme.wallOpacity);
+    face.position.y = HEIGHT / 2;
+    const lines = [];
+    for (let i = 0; i <= size; i++) lines.push([i - half, 0, 0], [i - half, HEIGHT, 0]);
+    for (let z = 1; z <= HEIGHT; z++) lines.push([-half, z, 0], [half, z, 0]);
+    wall.add(face, gridLines(lines));
+    wall.position.set(nx * half, 0, nz * half);
+    wall.rotation.y = nx ? Math.PI / 2 : 0;
+    wall.userData.outward = new THREE.Vector3(nx, 0, nz);
+    pitGroup.add(wall);
+    return wall;
+  });
+  updateWalls();
+}
+
+function updateWalls() {
+  walls.forEach(w => { w.visible = camera.position.dot(w.userData.outward) < size / 2; });
 }
 
 function drawStack() {
@@ -333,7 +347,25 @@ function drawPiece() {
   }
 }
 
-// Fixed camera: tilted down into the pit, as close as possible while showing all of it.
+// The camera circles the pit: azimuth is the compass direction, tilt how steeply it looks down.
+const DEFAULT_TILT = THREE.MathUtils.degToRad(60);
+let azimuth = 0;
+let tilt = DEFAULT_TILT;
+let cameraDistance = 30;
+const cameraCenter = new THREE.Vector3(0, HEIGHT / 2, 0);
+
+function aimCamera() {
+  camera.position.set(
+    Math.cos(tilt) * Math.sin(azimuth),
+    Math.sin(tilt),
+    Math.cos(tilt) * Math.cos(azimuth),
+  ).multiplyScalar(cameraDistance).add(cameraCenter);
+  camera.lookAt(cameraCenter);
+  camera.updateMatrixWorld();
+  updateWalls();
+}
+
+// Picks the distance and vertical position so the whole pit stays on screen.
 function placeCamera() {
   const width = stage.clientWidth, height = stage.clientHeight;
   if (!width || !height) return;
@@ -341,20 +373,17 @@ function placeCamera() {
   camera.aspect = width / height;
   camera.clearViewOffset();
 
-  const tilt = THREE.MathUtils.degToRad(64);
-  const direction = new THREE.Vector3(0, Math.sin(tilt), Math.cos(tilt));
-  const center = new THREE.Vector3(0, HEIGHT / 2, 0);
+  // A circle around the pit, so turning the view never changes the zoom.
+  const radius = size / 2 * 1.3;
   const corners = [];
-  for (const x of [-size / 2, size / 2])
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2;
     for (const y of [0, HEIGHT])
-      for (const z of [-size / 2, size / 2]) corners.push(new THREE.Vector3(x, y, z));
-
-  // Moves the camera to a distance and returns where the pit's corners end up on screen
-  // (-1 and 1 are the edges of the screen).
+      corners.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
+  }
   const project = distance => {
-    camera.position.copy(center).addScaledVector(direction, distance);
-    camera.lookAt(center);
-    camera.updateMatrixWorld();
+    cameraDistance = distance;
+    aimCamera();
     const points = corners.map(c => c.clone().project(camera));
     const ys = points.map(p => p.y);
     return {
@@ -369,12 +398,36 @@ function placeCamera() {
   for (let i = 0; i < 30; i++) {
     const distance = (near + far) / 2;
     const p = project(distance);
-    if (!p.behind && p.wide < 0.95 && p.top - p.bottom < 1.9) far = distance;
+    if (!p.behind && p.wide < 0.96 && p.top - p.bottom < 1.9) far = distance;
     else near = distance;
   }
-  // Shift the picture up or down so the pit sits in the middle.
   const p = project(far);
   camera.setViewOffset(width, height, 0, -(p.top + p.bottom) / 2 * height / 2, width, height);
+}
+
+function resetView() {
+  azimuth = 0;
+  tilt = DEFAULT_TILT;
+  placeCamera();
+}
+
+// Which way "away from you" and "to the right" are on the grid, to the nearest quarter turn.
+function viewDirections() {
+  const turn = Math.round(azimuth / (Math.PI / 2)) * (Math.PI / 2);
+  const c = Math.round(Math.cos(turn)), n = Math.round(Math.sin(turn));
+  return { forward: [-n, c], right: [c, n] };
+}
+
+// Tip the block toward you (1) or away (-1), as seen on screen.
+function tipForward(dir) {
+  const [x, y] = viewDirections().right;
+  if (x) rotate('x', dir * x); else rotate('y', dir * y);
+}
+
+// Tip the block to the right (1) or left (-1), as seen on screen.
+function tipSideways(dir) {
+  const [x, y] = viewDirections().forward;
+  if (x) rotate('x', dir * x); else rotate('y', dir * y);
 }
 
 function applyTheme(key) {
@@ -424,18 +477,48 @@ function pointedSquare(event) {
   return { x: clamp(point.x + size / 2), y: clamp(size / 2 - point.z) };
 }
 
-renderer.domElement.addEventListener('pointermove', event => {
-  if (!canAct()) return;
+// Hold left and drag to turn the camera. Right button rotates the block:
+// a click spins it flat, a flick tips it in the direction of the flick.
+const FLICK_PIXELS = 18;
+let drag = null; // the mouse button being held: { button, startX, startY, x, y }
+
+renderer.domElement.addEventListener('mousedown', event => {
+  event.preventDefault();
+  if (drag || (event.button !== 0 && event.button !== 2)) return;
+  drag = { button: event.button, startX: event.clientX, startY: event.clientY,
+           x: event.clientX, y: event.clientY };
+});
+
+window.addEventListener('mousemove', event => {
+  if (drag) {
+    if (drag.button === 0) {
+      azimuth -= (event.clientX - drag.x) * 0.008;
+      const limit = THREE.MathUtils.degToRad;
+      tilt = Math.max(limit(20), Math.min(limit(85), tilt + (event.clientY - drag.y) * 0.006));
+      placeCamera();
+    }
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    return;
+  }
+  if (event.target !== renderer.domElement || !canAct()) return;
   target = pointedSquare(event);
   followTarget();
   drawPiece();
 });
 
-renderer.domElement.addEventListener('pointerdown', event => {
-  if (event.button === 0) rotate('x', 1);
-  if (event.button === 2) rotate('y', 1);
+window.addEventListener('mouseup', event => {
+  if (!drag || event.button !== drag.button) return;
+  if (drag.button === 2) {
+    const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
+    if (Math.hypot(dx, dy) < FLICK_PIXELS) rotate('z', 1);
+    else if (Math.abs(dx) > Math.abs(dy)) tipSideways(Math.sign(dx));
+    else tipForward(Math.sign(dy));
+  }
+  drag = null;
 });
 
+window.addEventListener('blur', () => { drag = null; });
 renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
 
 // Touchpads send many tiny scroll events, so add them up into whole notches.
@@ -449,6 +532,7 @@ renderer.domElement.addEventListener('wheel', event => {
   }
 }, { passive: false });
 
+// Which way each arrow moves, as [steps to the right, steps away from you].
 const ARROWS = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0],
   ArrowUp: [0, 1], ArrowDown: [0, -1],
@@ -464,7 +548,9 @@ window.addEventListener('keydown', event => {
   if (ARROWS[event.key]) {
     event.preventDefault();
     target = null; // the keyboard takes over until the mouse moves again
-    tryMove(ARROWS[event.key][0], ARROWS[event.key][1], 0);
+    const [side, away] = ARROWS[event.key];
+    const { forward, right } = viewDirections();
+    tryMove(side * right[0] + away * forward[0], side * right[1] + away * forward[1], 0);
     drawPiece();
   }
   if (event.code === 'Space') {
@@ -546,6 +632,18 @@ document.getElementById('again-button').addEventListener('click', startGame);
 document.getElementById('settings-button').addEventListener('click', openSettings);
 document.getElementById('close-button').addEventListener('click', closeSettings);
 window.addEventListener('resize', placeCamera);
+document.getElementById('view-button').addEventListener('click', event => {
+  resetView();
+  event.currentTarget.blur();
+});
+const speedSlider = document.getElementById('speed');
+speedSlider.addEventListener('input', () => {
+  speed = Number(speedSlider.value);
+  document.getElementById('speed-value').textContent = speed;
+});
+// Let go of the slider afterwards, so the arrow keys move blocks again.
+speedSlider.addEventListener('change', () => speedSlider.blur());
+speedSlider.addEventListener('pointerup', () => speedSlider.blur());
 
 // ---------- Main loop ----------
 
@@ -557,7 +655,7 @@ function frame(time) {
   lastTime = time;
   if (canAct()) {
     fallTimer += elapsed;
-    const interval = fastFall ? FAST_SECONDS : FALL_SECONDS;
+    const interval = fastFall ? FAST_SECONDS : fallSeconds();
     if (fallTimer >= interval) {
       fallTimer = 0;
       stepDown();
