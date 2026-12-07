@@ -8,7 +8,7 @@ const FAST_DOUBLING = 0.15; // the speed doubles every this many seconds
 const LOCK_SECONDS = 0.3;   // time to still move a block after it touches down
 const MAX_LOCK_RESETS = 10; // moves that restart that time, so you can't stall forever
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
-const COMBO_SECONDS = 10;   // clear again within this time to keep a combo going
+const COMBO_SECONDS = 1.5;  // clear again within this time to keep a combo going
 const MAX_COMBO = 8;        // highest score multiplier
 
 const PIECES = [
