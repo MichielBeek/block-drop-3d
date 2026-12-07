@@ -5,6 +5,8 @@ const HEIGHT = 12; // layers in the pit
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -12,6 +14,9 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
 const ambientLight = new THREE.AmbientLight();
 const sunLight = new THREE.DirectionalLight();
 sunLight.position.set(4, 20, 7);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.bias = -0.002;
 const pitGroup = new THREE.Group();
 const stackGroup = new THREE.Group();
 const pieceGroup = new THREE.Group(); // the falling block
@@ -32,32 +37,53 @@ function toWorld(x, y, z) {
 
 // ---------- Materials and pit ----------
 
-function buildMaterials() {
+function buildMaterials(key) {
   if (materials) {
+    const { map, emissiveMap } = materials.solid[0]; // the block pictures
+    [map, emissiveMap].forEach(t => t && t.dispose());
     [...materials.solid, ...materials.falling, ...materials.ghost,
-     materials.edge, materials.ghostEdge].forEach(m => m.dispose());
+     materials.edge, materials.ghostEdge, materials.outline].forEach(m => m && m.dispose());
+    materials.look.geometry.dispose();
   }
-  const make = (color, opacity) => new THREE.MeshLambertMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: theme.glow,
-    transparent: opacity < 1,
-    opacity,
-    depthWrite: opacity > 0.5,
-  });
+  const look = BlockLooks.create(key);
+  const falling = color => {
+    const m = look.material(color);
+    m.transparent = true;
+    m.opacity = 0.92; // a little see-through, so you can see under it
+    return m;
+  };
   materials = {
-    solid: theme.blocks.map(c => make(c, 1)),
-    falling: theme.blocks.map(c => make(c, 0.88)),
-    ghost: theme.blocks.map(c => make(c, 0.28)),
-    edge: new THREE.LineBasicMaterial({ color: theme.edge }),
+    look,
+    solid: theme.blocks.map(c => look.material(c)),
+    falling: theme.blocks.map(falling),
+    ghost: theme.blocks.map(color => new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.3, depthWrite: false,
+    })),
+    edge: look.edges ? new THREE.LineBasicMaterial({ color: look.edges }) : null,
+    outline: look.outline
+      ? new THREE.MeshBasicMaterial({ color: look.outline, side: THREE.BackSide }) : null,
     ghostEdge: new THREE.LineBasicMaterial({ color: theme.grid }),
   };
 }
 
-function addCube(group, position, material, edgeMaterial) {
-  const cube = new THREE.Mesh(cubeGeometry, material);
+// kind is 'solid' (landed), 'falling' or 'ghost'.
+function addCube(group, position, type, kind) {
+  const ghost = kind === 'ghost';
+  const cube = new THREE.Mesh(
+    ghost ? cubeGeometry : materials.look.geometry, materials[kind][type]);
   cube.position.copy(position);
-  cube.add(new THREE.LineSegments(edgeGeometry, edgeMaterial));
+  if (ghost) {
+    cube.add(new THREE.LineSegments(edgeGeometry, materials.ghostEdge));
+  } else {
+    cube.castShadow = true;
+    cube.receiveShadow = true;
+    if (materials.edge) cube.add(new THREE.LineSegments(edgeGeometry, materials.edge));
+    if (materials.outline) {
+      const outline = new THREE.Mesh(materials.look.geometry, materials.outline);
+      outline.scale.setScalar(1.06);
+      cube.add(outline);
+    }
+  }
   group.add(cube);
   return cube;
 }
@@ -65,9 +91,12 @@ function addCube(group, position, material, edgeMaterial) {
 // The floor and four walls. Walls between you and the pit are hidden.
 let walls = [];
 
-function buildPit() {
+function buildPit(key) {
   pitGroup.traverse(o => {
-    if (o.geometry) { o.geometry.dispose(); o.material.dispose(); }
+    if (!o.geometry) return;
+    o.geometry.dispose();
+    if (o.material.map) o.material.map.dispose();
+    o.material.dispose();
   });
   pitGroup.clear();
 
@@ -80,9 +109,13 @@ function buildPit() {
     }));
   const gridLines = pairs => new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(pairs.map(p => new THREE.Vector3(...p))),
-    new THREE.LineBasicMaterial({ color: theme.grid, transparent: true, opacity: 0.45 }));
+    new THREE.LineBasicMaterial({ color: theme.grid, transparent: true, opacity: 0.55 }));
 
-  const floor = plane(size, size, theme.floor, 1);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size),
+    new THREE.MeshLambertMaterial({
+      map: BlockLooks.floorTexture(key, size), emissive: theme.floor, emissiveIntensity: 0.08,
+    }));
+  floor.receiveShadow = true;
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.02;
   const floorLines = [];
@@ -123,7 +156,7 @@ function drawStack({ fall, landed } = {}) {
   layers.forEach((layer, z) => layer.forEach((row, y) => row.forEach((type, x) => {
     if (type === null) return;
     const home = toWorld(x, y, z);
-    const cube = addCube(stackGroup, home, materials.solid[type], materials.edge);
+    const cube = addCube(stackGroup, home, type, 'solid');
     cube.userData.homeY = home.y;
     if (fall && fall[z][y][x]) {
       cube.userData.above = fall[z][y][x];
@@ -177,11 +210,9 @@ function drawPiece() {
   const falling = new Set(piece.cells.map(([x, y, z]) => `${x},${y},${z + piece.z}`));
   for (const [cx, cy, cz] of piece.cells) {
     const x = piece.x + cx, y = piece.y + cy;
-    addCube(pieceGroup, toWorld(x, y, piece.z + cz).sub(center),
-            materials.falling[piece.type], materials.edge);
+    addCube(pieceGroup, toWorld(x, y, piece.z + cz).sub(center), piece.type, 'falling');
     if (!falling.has(`${cx},${cy},${cz + ghostZ}`)) {
-      addCube(ghostGroup, toWorld(x, y, ghostZ + cz),
-              materials.ghost[piece.type], materials.ghostEdge);
+      addCube(ghostGroup, toWorld(x, y, ghostZ + cz), piece.type, 'ghost');
     }
   }
 }
@@ -189,6 +220,8 @@ function drawPiece() {
 // Moves the animations along by dt seconds.
 function updateView(dt) {
   clock += dt;
+  const lightning = Scenery.update(dt, azimuth, size);
+  ambientLight.intensity = theme.ambient.strength + lightning * 1.6;
   const ease = 1 - Math.exp(-dt * 20);
   slide.multiplyScalar(1 - ease);
   pieceGroup.position.copy(pieceCenter).add(slide);
@@ -196,6 +229,11 @@ function updateView(dt) {
   if (materials) {
     const pulse = 0.26 + 0.1 * Math.sin(clock * 5);
     materials.ghost.forEach(m => { m.opacity = pulse; });
+    const glow = materials.look.pulse;
+    if (glow) {
+      const strength = glow.base + glow.swing * Math.sin(clock * glow.rate);
+      materials.solid.forEach(m => { m.emissiveIntensity = strength; });
+    }
   }
   for (const cube of stackGroup.children) {
     const data = cube.userData;
@@ -217,8 +255,20 @@ function updateView(dt) {
   }
 }
 
+// "Bloom" makes bright things glow. If its code failed to load, draw without it.
+let composer = null, bloom = null;
+if (THREE.UnrealBloomPass) {
+  const target = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+  composer = new THREE.EffectComposer(renderer, target);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 1, 0.4, 0.8);
+  composer.addPass(bloom);
+}
+
 function renderFrame() {
-  renderer.render(scene, camera);
+  if (composer && theme.bloom) composer.render();
+  else renderer.render(scene, camera);
 }
 
 // ---------- Camera ----------
@@ -246,6 +296,7 @@ function placeCamera() {
   const width = stage.clientWidth, height = stage.clientHeight;
   if (!width || !height) return;
   renderer.setSize(width, height);
+  if (composer) composer.setSize(width, height);
   camera.aspect = width / height;
   camera.clearViewOffset();
 
@@ -335,6 +386,7 @@ function applyTheme(key) {
   theme = THEMES[key];
   const root = document.documentElement.style;
   Object.entries(theme.ui).forEach(([name, value]) => root.setProperty(`--${name}`, value));
+  document.body.dataset.theme = key;
   scene.background = new THREE.Color(theme.background);
   scene.fog = null;
   if (theme.fog) {
@@ -346,8 +398,13 @@ function applyTheme(key) {
   ambientLight.intensity = theme.ambient.strength;
   sunLight.color.set(theme.sun.color);
   sunLight.intensity = theme.sun.strength;
-  buildMaterials();
-  buildPit();
+  const reach = size * 0.8 + 4; // the area that can receive shadows
+  Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+  sunLight.shadow.camera.updateProjectionMatrix();
+  if (bloom && theme.bloom) Object.assign(bloom, theme.bloom);
+  Scenery.build(key, size);
+  buildMaterials(key);
+  buildPit(key);
   drawStack();
   drawPiece();
 }

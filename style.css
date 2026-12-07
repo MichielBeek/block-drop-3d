@@ -127,3 +127,22 @@ select { background: var(--panel); color: var(--text); }
 button { transition: transform 0.1s, filter 0.1s; }
 button:hover { filter: brightness(1.15); transform: translateY(-1px); }
 button:active { transform: translateY(1px); }
+
+/* Each theme has its own lettering and menu style */
+body[data-theme="cartoon"] { font-family: "Comic Sans MS", "Trebuchet MS", sans-serif; }
+body[data-theme="cartoon"] #topbar { border-bottom: 4px solid #23314d; }
+body[data-theme="cartoon"] .panel { border: 4px solid #23314d; }
+
+body[data-theme="neon"] { font-family: Consolas, "Courier New", monospace; }
+body[data-theme="neon"] #topbar { border-bottom: 2px solid #00e5ff; box-shadow: 0 0 18px #00e5ff88; }
+body[data-theme="neon"] .stat strong, body[data-theme="neon"] h1 { text-shadow: 0 0 8px #00e5ff, 0 0 18px #00e5ff; }
+body[data-theme="neon"] .panel { border: 2px solid #ff2079; box-shadow: 0 0 30px #ff207999; }
+
+body[data-theme="forest"] { font-family: Georgia, "Times New Roman", serif; }
+body[data-theme="forest"] #topbar { border-bottom: 6px ridge #7a5a38; }
+body[data-theme="forest"] .panel { border: 6px ridge #7a5a38; }
+
+body[data-theme="nightmare"] { font-family: "Palatino Linotype", Georgia, serif; }
+body[data-theme="nightmare"] #topbar { border-bottom: 3px solid #8b0f16; box-shadow: 0 4px 22px #8b0f1699; }
+body[data-theme="nightmare"] .stat strong, body[data-theme="nightmare"] h1 { color: #ff5a4a; text-shadow: 0 0 10px #b5121b; }
+body[data-theme="nightmare"] .panel { border: 2px solid #8b0f16; box-shadow: 0 0 40px #8b0f16aa; }
