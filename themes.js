@@ -2,6 +2,8 @@
 // "ui" colors the score bar and menus; the rest colors the 3D scene.
 // "blocks" lists one color per block shape, in the same order as PIECES in game.js:
 // Dot, Domino, Stick, Corner, Square, Tee, Tripod.
+// "fx" styles the particles: dust on landing, and the burst and beam of a line clear.
+// With colors: null, the burst uses the color of the removed cube.
 const THEMES = {
   cartoon: {
     name: 'Cartoon',
@@ -16,6 +18,7 @@ const THEMES = {
     glow: 0,
     ambient: { color: 0xffffff, strength: 0.75 },
     sun: { color: 0xffffff, strength: 0.6 },
+    fx: { dust: 0xffffff, beam: 0xfff3a0, shape: 'square', colors: [0xff6b6b, 0xffd43b, 0x51cf66, 0x339af0, 0xf06595, 0xffffff], scale: 0.3, life: 1.3, gravity: 9, drag: 1.2, additive: false },
     blocks: [0xff6b6b, 0xffa94d, 0xffd43b, 0x51cf66, 0x339af0, 0x845ef7, 0xf06595],
   },
   neon: {
@@ -31,6 +34,7 @@ const THEMES = {
     glow: 0.55,
     ambient: { color: 0x8888ff, strength: 0.5 },
     sun: { color: 0xffffff, strength: 0.45 },
+    fx: { dust: 0x00e5ff, beam: 0x00e5ff, shape: 'glow', colors: null, scale: 0.45, life: 0.9, gravity: 3, drag: 1.5, additive: true },
     blocks: [0xff2079, 0xff8a00, 0xf8ff00, 0x39ff14, 0x00e5ff, 0xb026ff, 0xff4df0],
   },
   forest: {
@@ -46,6 +50,7 @@ const THEMES = {
     glow: 0,
     ambient: { color: 0xfff4d6, strength: 0.7 },
     sun: { color: 0xffe8b0, strength: 0.55 },
+    fx: { dust: 0xc8a878, beam: 0xd8ff9a, shape: 'leaf', colors: [0x6fae3f, 0x9ccc4c, 0xd9a33a, 0xc4672c], scale: 0.42, life: 1.8, gravity: 4, drag: 1.8, additive: false },
     blocks: [0xc94f3d, 0xd98b3a, 0xe0c04c, 0x7aa84b, 0x3f8f8a, 0x8a6244, 0xb7657f],
   },
   nightmare: {
@@ -61,6 +66,7 @@ const THEMES = {
     glow: 0.18,
     ambient: { color: 0xb89090, strength: 0.55 },
     sun: { color: 0xff5040, strength: 0.7 },
+    fx: { dust: 0x7a5a5a, beam: 0xff1a1a, shape: 'glow', colors: [0xff2a10, 0xff7a18, 0x8b0f16], scale: 0.35, life: 1.5, gravity: -1.5, drag: 1, additive: true },
     blocks: [0xb5121b, 0x7d1f5c, 0xc9c2a8, 0x4f6b2a, 0x5a5f78, 0x8c3b0c, 0xd94a38],
   },
 };
