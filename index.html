@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Block Drop 3D</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="stat">Score <strong id="score">0</strong></div>
+    <div class="stat">Layers <strong id="layers">0</strong></div>
+    <button id="settings-button" type="button" aria-label="Settings">&#9881; Settings</button>
+  </header>
+
+  <main id="stage"></main>
+
+  <div id="start" class="overlay">
+    <div class="panel">
+      <h1>Block Drop 3D</h1>
+      <p>Fill a whole flat layer to clear it.</p>
+      <ul>
+        <li><b>Point with the mouse</b> to move the block</li>
+        <li><b>Scroll wheel</b> to spin it flat</li>
+        <li><b>Left-click</b> to tip it forward</li>
+        <li><b>Right-click</b> to tip it sideways</li>
+        <li><b>Space</b> to drop it at once</li>
+        <li><b>Arrow keys</b> also move, <b>Shift</b> falls faster</li>
+      </ul>
+      <button id="play-button" type="button">Play</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="overlay hidden">
+    <div class="panel">
+      <h1>Game over</h1>
+      <p>Score: <strong id="final-score">0</strong></p>
+      <button id="again-button" type="button">Play again</button>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay hidden">
+    <div class="panel">
+      <h2>Settings</h2>
+      <label>Theme
+        <select id="theme-select"></select>
+      </label>
+      <label>Grid size
+        <select id="size-select">
+          <option value="4">4 x 4</option>
+          <option value="5" selected>5 x 5</option>
+          <option value="6">6 x 6</option>
+          <option value="8">8 x 8</option>
+          <option value="10">10 x 10</option>
+        </select>
+      </label>
+      <p class="hint">Changing the grid size starts a new game.</p>
+      <button id="close-button" type="button">Back to game</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script src="themes.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
