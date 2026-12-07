@@ -2,10 +2,11 @@
 // Drawing is in view.js, effects in effects.js and sound in audio.js.
 // Game coordinates: x = left/right, y = near/far, z = height (up).
 
-const FAST_START = 0.16;    // time per step when you start holding Space
-const FAST_END = 0.035;     // shortest time per step after holding it a while
-const LOCK_SECONDS = 0.8;   // time to still move a block after it touches down
-const MAX_LOCK_RESETS = 15; // moves that restart that time, so you can't stall forever
+const FAST_FROM = 4;        // layers per second when you start holding Space
+const FAST_TOP = 57;        // fastest speed, in layers per second
+const FAST_DOUBLING = 0.15; // the speed doubles every this many seconds
+const LOCK_SECONDS = 0.3;   // time to still move a block after it touches down
+const MAX_LOCK_RESETS = 10; // moves that restart that time, so you can't stall forever
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
 
 const PIECES = [
@@ -31,6 +32,7 @@ let paused = false;     // true while the settings menu is open
 let fallTimer = 0;
 let fastFall = false;
 let fastHeld = 0;       // how long Space has been held, in seconds
+let fallProgress = 0;   // while falling fast: how far on the way to the next layer (0 to 1)
 let speed = 3;          // 1 (slow) to 10 (fast), set with the slider
 
 // ---------- Rules ----------
@@ -79,6 +81,7 @@ function spawnPiece() {
     return;
   }
   // lockTimer: how long it has been resting. lowest: deepest layer reached so far.
+  fallProgress = 0;
   piece = { type, cells, x, y, z, lockTimer: 0, resets: 0, lowest: z, touching: false, fastSteps: 0 };
   followTarget();
   drawPiece();
@@ -215,9 +218,17 @@ function nudged() {
   }
 }
 
-// Holding Space speeds up: the time per step halves every 0.4 seconds.
-function fastSeconds() {
-  return Math.min(fallSeconds(), Math.max(FAST_END, FAST_START * Math.pow(0.5, fastHeld / 0.4)));
+// The longer Space is held, the faster the block falls.
+function fastSpeed() {
+  const speedNow = FAST_FROM * Math.pow(2, fastHeld / FAST_DOUBLING);
+  return Math.max(1 / fallSeconds(), Math.min(FAST_TOP, speedNow));
+}
+
+// One layer down.
+function stepDown() {
+  tryMove(0, 0, -1);
+  if (piece.z < piece.lowest) Object.assign(piece, { lowest: piece.z, lockTimer: 0, resets: 0 });
+  followTarget();
 }
 
 // Moves the falling block along by dt seconds.
@@ -236,14 +247,35 @@ function updateGame(dt) {
     return;
   }
   piece.touching = false;
+
+  if (fastFall) { // glide smoothly, getting faster
+    fastHeld += dt;
+    fallTimer = 0;
+    const speedNow = fastSpeed();
+    fallProgress += speedNow * dt;
+    let moved = false;
+    while (fallProgress >= 1 && !resting()) {
+      fallProgress -= 1;
+      stepDown();
+      piece.fastSteps++;
+      moved = true;
+    }
+    if (resting()) fallProgress = 0;
+    if (moved) {
+      drawPiece();
+      if (speedNow > 18) FX.streak(cubesOf(piece), speedNow / FAST_TOP);
+    }
+    return;
+  }
+
+  if (fallProgress > 0) { // Space was just released between two layers
+    easeUp(fallProgress);
+    fallProgress = 0;
+  }
   fallTimer += dt;
-  if (fastFall) fastHeld += dt;
-  if (fallTimer < (fastFall ? fastSeconds() : fallSeconds())) return;
+  if (fallTimer < fallSeconds()) return;
   fallTimer = 0;
-  tryMove(0, 0, -1);
-  if (fastFall) piece.fastSteps++;
-  if (piece.z < piece.lowest) Object.assign(piece, { lowest: piece.z, lockTimer: 0, resets: 0 });
-  followTarget();
+  stepDown();
   drawPiece();
 }
 
@@ -446,7 +478,8 @@ window.addEventListener('keydown', event => {
     if (!event.repeat) {
       fastFall = true;
       fastHeld = 0;
-      fallTimer = fallSeconds(); // react at once
+      fallProgress = 0;
+      if (canAct()) Sound.rush();
     }
   }
   if (ARROWS[event.key]) {
@@ -483,7 +516,7 @@ function showStat(id, value) {
 }
 
 function updateScore() {
-  showStat('score', score);
+  Scoreboard.set(score);
   showStat('lines', cleared);
 }
 

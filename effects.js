@@ -102,6 +102,21 @@ const FX = (() => {
   return {
     particle,
 
+    // Speed lines behind a fast-falling block. strength: 0 to 1.
+    streak(cubes, strength) {
+      const top = new Map(); // highest cube per column
+      for (const c of cubes) {
+        const key = `${c.x},${c.y}`;
+        if (!top.has(key) || c.z > top.get(key).z) top.set(key, c);
+      }
+      for (const c of top.values()) {
+        const at = toWorld(c.x, c.y, c.z);
+        at.y += 1.4;
+        glowBox(new THREE.Vector3(0.6, 2 * strength, 0.6), at, theme.blocks[c.type], 0.14,
+                new THREE.Vector3(-0.8, 0.4, -0.8), 0.45 * strength);
+      }
+    },
+
     // A block landed. dropped > 0 means it was a Space-bar drop.
     land(cubes, dropped) {
       const bottom = new Map(); // lowest cube per column

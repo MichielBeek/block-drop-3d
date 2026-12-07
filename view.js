@@ -201,6 +201,11 @@ function spinPiece(axis, dir) {
     new THREE.Quaternion().setFromAxisAngle(TURN_AXES[axis], -dir * Math.PI / 2));
 }
 
+// Lets a block that was between two layers ease back up.
+function easeUp(layersBelow) {
+  slide.y -= layersBelow;
+}
+
 // Draws the falling block and its ghost (where it will land).
 function drawPiece() {
   pieceGroup.clear();
@@ -247,7 +252,11 @@ function updateView(dt) {
   ambientLight.intensity = theme.ambient.strength + lightning * 1.6;
   const ease = 1 - Math.exp(-dt * 20);
   slide.multiplyScalar(1 - ease);
+  // While falling fast the block moves between layers, so it looks like real motion.
+  const gliding = piece && fastFall && !resting();
+  if (gliding) slide.y = 0;
   pieceGroup.position.copy(pieceCenter).add(slide);
+  if (gliding) pieceGroup.position.y -= fallProgress;
   pieceGroup.quaternion.slerp(noTurn, ease);
   // A resting block throbs faster and faster until it settles.
   const settling = piece ? Math.min(1, piece.lockTimer / LOCK_SECONDS) : 0;

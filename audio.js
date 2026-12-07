@@ -181,6 +181,11 @@ const Sound = (() => {
       noise({ length: hard ? 0.25 : 0.1, volume: hard ? 0.3 : 0.12, freq: hard ? 900 : 500, to: 100 });
     },
 
+    // A rising whoosh when you start falling fast.
+    rush() {
+      if (ready()) noise({ length: 0.6, volume: 0.09, freq: 300, to: 3500, filter: 'bandpass', attack: 0.3 });
+    },
+
     // A soft click when a block settles for good.
     lock() {
       if (ready()) tone({ freq: scaleNote(2), to: scaleNote(0), length: 0.08, volume: 0.1 });

@@ -8,12 +8,17 @@
 </head>
 <body>
   <header id="topbar">
-    <div class="stat">Score <strong id="score">0</strong></div>
-    <div class="stat">Lines <strong id="lines">0</strong></div>
-    <label class="stat">Speed
-      <input id="speed" type="range" min="1" max="10" value="3">
-      <strong id="speed-value">3</strong>
-    </label>
+    <div class="info">
+      <div class="stat">Lines <strong id="lines">0</strong></div>
+      <label class="stat">Speed
+        <input id="speed" type="range" min="1" max="10" value="3">
+        <strong id="speed-value">3</strong>
+      </label>
+    </div>
+    <div class="marquee">
+      <span>SCORE</span>
+      <canvas id="score-board" role="img" aria-label="Score 0"></canvas>
+    </div>
     <div class="tools">
       <button id="sound-button" type="button" title="Sound on/off (M)">&#128266;</button>
       <button id="view-button" type="button" title="Reset the camera">&#8634; View</button>
@@ -81,6 +86,7 @@
   <script src="view.js"></script>
   <script src="effects.js"></script>
   <script src="audio.js"></script>
+  <script src="scoreboard.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
