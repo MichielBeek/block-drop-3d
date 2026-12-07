@@ -236,6 +236,121 @@ const Scenery = (() => {
         basic(color, { transparent: true, opacity: 0.8 }), 0, -14, -58);
     });
     glowSprite(0xfff2a8, 34, 55, 45, -90);
+    cartoonVillage(half, radius);
+  }
+
+  function cartoonVillage(half, radius) {
+    const cream = lambert(0xfff3d6), red = lambert(0xe8505b), brown = lambert(0x8a5a32);
+    const glass = lambert(0x9fe3ff, { emissive: 0x2f6f8f });
+
+    // Windmill
+    const mill = group(-(half + 8), 0, -7.5);
+    mill.rotation.y = 0.65;
+    mesh(new THREE.CylinderGeometry(0.85, 1.35, 4, 10), cream, 0, 2, 0, mill);
+    mesh(new THREE.ConeGeometry(1.15, 1.3, 10), red, 0, 4.65, 0, mill);
+    mesh(new THREE.BoxGeometry(0.6, 1, 0.2), brown, 0, 0.5, 1.28, mill);
+    ball(glass, 0.28, 0, 2.4, 0.98, mill).scale.z = 0.12;
+    const sails = group(0, 3.6, 1.35, mill);
+    ball(brown, 0.22, 0, 0, 0.1, sails);
+    const arm = new THREE.BoxGeometry(0.12, 2.8, 0.08);
+    arm.translate(0, 1.4, 0);
+    const cloth = new THREE.BoxGeometry(0.6, 2.1, 0.05);
+    cloth.translate(0.34, 1.65, 0);
+    for (let i = 0; i < 4; i++) {
+      const sail = group(0, 0, 0, sails);
+      sail.rotation.z = i * Math.PI / 2;
+      mesh(arm, brown, 0, 0, 0, sail);
+      mesh(cloth, red, 0, 0, 0, sail);
+    }
+    animate(dt => { sails.rotation.z += dt * 0.9; });
+    tall.push(mill);
+
+    // Cottages with smoking chimneys
+    const roofs = [lambert(0xff7a59), lambert(0x5b8def)];
+    const roof = new THREE.ConeGeometry(1.8, 1.4, 4);
+    roof.rotateY(Math.PI / 4);
+    const puffs = lambert(0xffffff, { emissive: 0x8899aa, transparent: true, opacity: 0.85 });
+    [[half + 7.5, -6.5, -0.6], [-(half + 6), 3.2, 1.9]].forEach(([x, z, turn], i) => {
+      const house = group(x, 0, z);
+      house.rotation.y = turn;
+      mesh(new THREE.BoxGeometry(2.2, 1.5, 2.2), cream, 0, 0.75, 0, house);
+      mesh(roof, roofs[i], 0, 2.2, 0, house);
+      mesh(new THREE.BoxGeometry(0.36, 1, 0.36), brown, 0.6, 2.4, -0.3, house);
+      mesh(new THREE.BoxGeometry(0.55, 0.9, 0.1), brown, -0.45, 0.45, 1.11, house);
+      mesh(new THREE.BoxGeometry(0.6, 0.55, 0.1), glass, 0.5, 0.85, 1.11, house);
+      for (let p = 0; p < 6; p++) {
+        const puff = ball(puffs, 0.2, 0.6, 3, -0.3, house);
+        animate(() => {
+          const t = (time * 0.25 + p / 6) % 1;
+          puff.position.set(0.6 + t * 1.2, 2.9 + t * 2.4, -0.3);
+          puff.scale.setScalar(0.12 + 0.3 * Math.sin(t * Math.PI));
+        });
+      }
+      tall.push(house);
+    });
+
+    // Picket fences
+    const picket = new THREE.BoxGeometry(0.14, 0.7, 0.07), rail = new THREE.BoxGeometry(0.75, 0.09, 0.05);
+    const white = lambert(0xffffff, { emissive: 0x555555 });
+    for (const from of [0.35, 2.1, 3.7, 5.2]) {
+      for (let i = 0; i < 12; i++) {
+        const a = from + i * 0.7 / (half + 6), r = half + 6;
+        const post = group(Math.cos(a) * r, 0, Math.sin(a) * r);
+        post.rotation.y = -a + Math.PI / 2;
+        mesh(picket, white, 0, 0.35, 0, post);
+        mesh(rail, white, 0.35, 0.45, 0, post);
+      }
+    }
+
+    // Stepping stones
+    const stone = lambert(0xf0e4c8);
+    const disc = new THREE.CylinderGeometry(0.4, 0.45, 0.1, 10);
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8, a = -0.2 - t * 0.5;
+      const r = half + 1.8 + t * 6;
+      mesh(disc, stone, Math.cos(a) * r, 0.02, Math.sin(a) * r).scale.setScalar(between(0.7, 1.1));
+    }
+
+    // Candy-striped hot-air balloon
+    const stripes = BlockLooks.paint((g, s) => {
+      ['#ff5d73', '#ffd43b', '#4dabf7', '#ffffff'].forEach((color, k) => {
+        g.fillStyle = color;
+        for (let i = 0; i < 3; i++) g.fillRect((i * 4 + k) * s / 12, 0, s / 12 + 1, s);
+      });
+    }, 256);
+    const flyer = group();
+    mesh(sphere, lambert(0xffffff, { map: stripes, emissive: 0x333333 }), 0, 0, 0, flyer).scale.set(1.7, 2, 1.7);
+    mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), brown, 0, -3, 0, flyer);
+    for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) {
+      mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.3, 4), brown, x, -2.2, z, flyer);
+    }
+    animate(() => {
+      const a = -0.5 + time * 0.05;
+      flyer.position.set(Math.cos(a) * (half + 11), 6.5 + Math.sin(time * 0.6) * 0.7, Math.sin(a) * (half + 11));
+    });
+    tall.push(flyer);
+
+    // A smiling sun
+    const face = BlockLooks.paint((g, s) => {
+      g.fillStyle = '#ffd22e';
+      g.beginPath(); g.arc(s / 2, s / 2, 86, 0, 7); g.fill();
+      g.strokeStyle = '#ffd22e'; g.lineWidth = 14; g.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(s / 2 + Math.cos(a) * 98, s / 2 + Math.sin(a) * 98);
+        g.lineTo(s / 2 + Math.cos(a) * 120, s / 2 + Math.sin(a) * 120);
+        g.stroke();
+      }
+      g.fillStyle = '#5a3a10';
+      for (const x of [-30, 30]) { g.beginPath(); g.ellipse(s / 2 + x, s / 2 - 18, 9, 15, 0, 0, 7); g.fill(); }
+      g.strokeStyle = '#5a3a10'; g.lineWidth = 9;
+      g.beginPath(); g.arc(s / 2, s / 2 + 8, 42, 0.35, 2.8); g.stroke();
+    }, 256);
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: face, fog: false }));
+    sun.position.set(55, 42, -88);
+    sun.scale.set(20, 20, 1);
+    root.add(sun);
   }
 
   // ---------- Neon: a glowing arcade world ----------
@@ -243,6 +358,8 @@ const Scenery = (() => {
   function neon(half) {
     sky(0x05030f, 0x3a0f5e, 0x07061a);
     stars(0xbfd8ff, 700, 0.05);
+
+    neonCity(half);
 
     // Endless grid that scrolls past
     const grid = BlockLooks.paint((g, s) => {
@@ -332,133 +449,90 @@ const Scenery = (() => {
     }
   }
 
-  // ---------- Forest: a sunny clearing ----------
-
-  function forest(half) {
-    sky(0x5d9fd6, 0xcfe6c0, 0x41622f);
-
-    const grass = BlockLooks.paint((g, s) => {
-      g.fillStyle = '#5d8a3a'; g.fillRect(0, 0, s, s);
-      BlockLooks.speckle(g, s, ['#6f9e46', '#4c742f', '#7fae52', '#8a7a45'], 900, 4);
-    }, 256);
-    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
-    grass.repeat.set(18, 18);
-    flatGround(120, grass);
-
-    // A ring of stones around the pit
-    const stone = [0x8d948a, 0x757c72, 0xa4a89c].map(c => lambert(c, { flatShading: true }));
-    for (let i = 0; i < 44; i++) {
-      const a = i / 44 * Math.PI * 2, r = half * 1.42 + 0.5;
-      const s = mesh(rock, pick(stone), Math.cos(a) * r, 0.05, Math.sin(a) * r);
-      s.scale.set(between(0.25, 0.45), between(0.15, 0.3), between(0.25, 0.45));
-      s.rotation.y = random() * 7;
-    }
-
-    // Pine trees and oaks, thicker further away
-    const trunk = new THREE.CylinderGeometry(0.22, 0.36, 1.6, 7);
-    const cone = new THREE.ConeGeometry(1, 1.5, 9);
-    const blob = new THREE.IcosahedronGeometry(1, 1);
-    const bark = lambert(0x6b4a2f);
-    const needles = [0x2f6b3a, 0x3b7d3f, 0x285a35].map(c => lambert(c, { flatShading: true }));
-    const leaves = [0x5f9e3c, 0x86ad3f, 0xc2872f].map(c => lambert(c, { flatShading: true }));
-    for (let i = 0; i < 130; i++) {
-      const [x, z] = i < 45 ? spot(half + 8.5, half + 15) : spot(half + 15, half + 55);
-      const tree = group(x, 0, z);
-      mesh(trunk, bark, 0, 0.8, 0, tree);
-      if (random() < 0.65) {
-        const color = pick(needles);
-        [1.5, 1.15, 0.8].forEach((w, k) => mesh(cone, color, 0, 1.8 + k * 0.85, 0, tree).scale.set(w, 1, w));
-      } else {
-        const color = pick(leaves);
-        mesh(blob, color, 0, 2.5, 0, tree).scale.setScalar(1.35);
-        mesh(blob, color, 0.9, 2.0, 0.3, tree).scale.setScalar(0.85);
-        mesh(blob, color, -0.8, 2.2, -0.4, tree).scale.setScalar(0.9);
+  function neonCity(half) {
+    // A skyline of towers with lit windows
+    const windows = ['#00e5ff', '#ff2079', '#f8ff00'].map(color => BlockLooks.paint((g, s) => {
+      g.fillStyle = '#0c0a24'; g.fillRect(0, 0, s, s);
+      for (let y = 6; y < s - 6; y += 12) {
+        for (let x = 6; x < s - 6; x += 12) {
+          g.fillStyle = random() < 0.35 ? color : '#1b1840';
+          g.fillRect(x, y, 6, 7);
+        }
       }
-      tree.scale.setScalar(between(0.75, 1.3));
-      const phase = random() * 7;
-      animate(() => { tree.rotation.z = Math.sin(time * 0.9 + phase) * 0.018; });
-      tall.push(tree);
+    }, 128));
+    const walls = windows.map(map => basic(0xffffff, { map }));
+    const rims = [0x00e5ff, 0xff2079, 0x8a4dff].map(color => new THREE.LineBasicMaterial({ color }));
+    const block = new THREE.BoxGeometry(1, 1, 1);
+    block.translate(0, 0.5, 0);
+    const outline = new THREE.EdgesGeometry(block);
+    for (let i = 0; i < 80; i++) {
+      const a = i / 80 * Math.PI * 2 + between(-0.05, 0.05), r = half + between(14, 34);
+      const tower = group(Math.cos(a) * r, -0.4, Math.sin(a) * r);
+      tower.rotation.y = -a;
+      tower.scale.set(between(1.5, 3.2), between(2, 11) * (r > half + 22 ? 1.4 : 1), between(1.5, 3.2));
+      mesh(block, walls[i % 3], 0, 0, 0, tower);
+      tower.add(new THREE.LineSegments(outline, rims[(i + 1) % 3]));
+      tower.userData.reach = 90; // far, but still hidden when in front of you
+      tall.push(tower);
     }
 
-    // Tufts of grass (one shape drawn many times, which is fast)
-    const tuft = new THREE.InstancedMesh(new THREE.ConeGeometry(0.07, 0.5, 4), lambert(0x7fb84a), 900);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < 900; i++) {
-      const [x, z] = spot(half * 1.45 + 0.9, half + 20);
-      dummy.position.set(x, 0.15, z);
-      dummy.rotation.set(between(-0.3, 0.3), 0, between(-0.3, 0.3));
-      dummy.scale.setScalar(between(0.5, 1.3));
-      dummy.updateMatrix();
-      tuft.setMatrixAt(i, dummy.matrix);
-    }
-    root.add(tuft);
-
-    // Red toadstools
-    const cap = new THREE.SphereGeometry(0.32, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-    const stem = new THREE.CylinderGeometry(0.09, 0.12, 0.35, 8);
-    const red = lambert(0xd0342c), cream = lambert(0xfff6e0);
-    for (let i = 0; i < 26; i++) {
-      const [x, z] = spot(half * 1.45 + 1.2, half + 9);
-      const toad = group(x, 0, z);
-      mesh(stem, cream, 0, 0.17, 0, toad);
-      mesh(cap, red, 0, 0.3, 0, toad);
-      for (let d = 0; d < 4; d++) {
-        const a = d * 1.7;
-        ball(cream, 0.05, Math.cos(a) * 0.19, 0.55, Math.sin(a) * 0.19, toad);
-      }
-      toad.scale.setScalar(between(0.6, 1.4));
+    // Flying cars
+    const hull = new THREE.BoxGeometry(0.55, 0.25, 1.2), tail = new THREE.BoxGeometry(0.08, 0.05, 2.2);
+    for (let i = 0; i < 9; i++) {
+      const color = pick([0x00e5ff, 0xff2079, 0xf8ff00, 0x39ff14]);
+      const car = group();
+      mesh(hull, basic(0x2a2560), 0, 0, 0, car);
+      mesh(tail, basic(color, { transparent: true, opacity: 0.7 }), 0, 0, -1.7, car);
+      glowSprite(color, 1, 0, 0, -0.65, 1, car);
+      glowSprite(0xffffff, 0.5, 0, 0, 0.65, 1, car);
+      const r = half + between(8, 15), h = between(2.5, 9), start = random() * 7;
+      const pace = between(0.25, 0.6) * (i % 2 ? 1 : -1);
+      animate(() => {
+        const a = start + time * pace;
+        car.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+        car.rotation.y = -a + (pace > 0 ? 0 : Math.PI);
+      });
+      tall.push(car);
     }
 
-    // Pond with lily pads and a fallen log
-    const px = half + 4.5, pz = -1;
-    const water = mesh(new THREE.CircleGeometry(2.6, 32), lambert(0x2f6f7e), px, -0.02, pz);
-    water.rotation.x = -Math.PI / 2;
-    for (let i = 0; i < 6; i++) {
-      const pad = mesh(new THREE.CircleGeometry(0.35, 12, 0.5, 5.6), lambert(0x4f9a3a),
-        px + between(-1.6, 1.6), 0.0, pz + between(-1.6, 1.6));
-      pad.rotation.x = -Math.PI / 2;
-    }
-    const ripple = mesh(new THREE.RingGeometry(0.9, 1, 32),
-      basic(0xcfefff, { transparent: true, side: THREE.DoubleSide }), px, 0.01, pz);
-    ripple.rotation.x = -Math.PI / 2;
-    animate(() => {
-      const t = (time * 0.4) % 1;
-      ripple.scale.setScalar(0.2 + t * 2);
-      ripple.material.opacity = 0.6 * (1 - t);
+    // Sweeping searchlights
+    const beam = new THREE.CylinderGeometry(2.2, 0.15, 26, 20, 1, true);
+    beam.translate(0, 13, 0);
+    [0x00e5ff, 0xff2079, 0x8a4dff, 0xf8ff00].forEach((color, i) => {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const light = group(Math.cos(a) * (half + 13), 0, Math.sin(a) * (half + 13));
+      const cone = mesh(beam, basic(color, {
+        transparent: true, opacity: 0.045, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      }), 0, 0, 0, light);
+      animate(() => {
+        cone.rotation.x = Math.sin(time * 0.5 + i * 2) * 0.35;
+        cone.rotation.z = Math.cos(time * 0.37 + i) * 0.35;
+      });
+      tall.push(light);
     });
-    const log = mesh(new THREE.CylinderGeometry(0.45, 0.45, 3.4, 10), bark, -(half + 4.2), 0.4, 2);
-    log.rotation.set(Math.PI / 2, 0, 0.5);
 
-    // Fireflies
-    for (let i = 0; i < 45; i++) {
-      const [x, z] = spot(half + 1.5, half + 11);
-      const fly = glowSprite(0xf4ff7a, 0.45, x, between(0.6, 6), z);
-      const base = fly.position.clone(), phase = random() * 50;
+    // Little data cubes rising from the grid
+    const bit = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+    const bits = [0x00e5ff, 0xff2079, 0x39ff14].map(c => basic(c));
+    for (let i = 0; i < 110; i++) {
+      const [x, z] = spot(half + 5, half + 18);
+      const cube = mesh(bit, bits[i % 3], x, 0, z);
+      const start = random() * 10, pace = between(0.5, 1.8);
       animate(() => {
-        fly.position.x = base.x + Math.sin(time * 0.7 + phase) * 0.9;
-        fly.position.y = base.y + Math.sin(time * 1.1 + phase * 2) * 0.6;
-        fly.position.z = base.z + Math.cos(time * 0.5 + phase) * 0.9;
-        fly.material.opacity = 0.35 + 0.65 * Math.abs(Math.sin(time * 2 + phase));
+        cube.position.y = (start + time * pace) % 10;
+        cube.rotation.set(time * 2, time * 1.5, 0);
+        cube.scale.setScalar(1 - cube.position.y / 10);
       });
     }
-
-    // Leaves that keep falling
-    const leaf = new THREE.CircleGeometry(0.17, 6);
-    leaf.scale(1, 0.55, 1);
-    const autumn = [0xd9a33a, 0xc4672c, 0x8fbf45].map(c => basic(c, { side: THREE.DoubleSide }));
-    for (let i = 0; i < 60; i++) {
-      const [x, z] = spot(half + 1.5, half + 14);
-      const falling = mesh(leaf, pick(autumn), x, 0, z);
-      const start = random() * 11, speed = between(0.5, 1.2), phase = random() * 7;
-      animate(() => {
-        falling.position.y = 11 - ((start + time * speed) % 11);
-        falling.position.x = x + Math.sin(time + phase) * 1.2;
-        falling.rotation.set(time * 1.5 + phase, time + phase, 0);
-      });
-    }
-
-    glowSprite(0xfff0b0, 60, 60, 60, -100, 0.9);
   }
+
+  // ---------- Forest: a sunny clearing (built in forest.js) ----------
+
+  const forest = half => buildForest(half, {
+    root, random, between, pick, animate, tall, lambert, basic,
+    mesh, group, spot, ball, glowSprite, sky,
+  });
 
   // ---------- Nightmare: a haunted graveyard ----------
 
@@ -475,6 +549,8 @@ const Scenery = (() => {
     soil.wrapS = soil.wrapT = THREE.RepeatWrapping;
     soil.repeat.set(22, 22);
     flatGround(120, soil);
+
+    hauntedHouse(half);
 
     // Glowing summoning circle around the pit
     const circle = [half * 1.42 + 0.4, half * 1.42 + 1.1].map(r => {
@@ -627,14 +703,119 @@ const Scenery = (() => {
     });
   }
 
+  function hauntedHouse(half) {
+    // The mansion on the hill, windows flickering
+    const wall = lambert(0x2b2030, { flatShading: true }), roof = lambert(0x17101c, { flatShading: true });
+    const x = -(half + 10.5), z = -10;
+    const house = group(x, 0, z);
+    house.rotation.y = Math.atan2(-x, -z);
+    const pyramid = new THREE.ConeGeometry(1, 1, 4);
+    pyramid.rotateY(Math.PI / 4);
+    const lit = [basic(0xffc23a), basic(0xff5a2a)];
+    const pane = new THREE.PlaneGeometry(0.45, 0.7);
+    const part = (w, h, d, px, roofHeight) => {
+      mesh(new THREE.BoxGeometry(w, h, d), wall, px, h / 2, 0, house);
+      mesh(pyramid, roof, px, h + roofHeight / 2, 0, house).scale.set(w * 0.8, roofHeight, d * 0.8);
+      for (let wy = 0.9; wy < h - 0.3; wy += 1.25) {
+        for (let wx = -w / 2 + 0.6; wx < w / 2 - 0.2; wx += 0.95) {
+          if (random() < 0.25) continue;
+          const glow = mesh(pane, pick(lit), px + wx, wy, d / 2 + 0.02, house);
+          const phase = random() * 30;
+          animate(() => { glow.visible = Math.sin(time * 0.7 + phase) + Math.sin(time * 9 + phase) > -1.4; });
+        }
+      }
+    };
+    part(4.2, 3.4, 3, 0, 2);
+    part(1.7, 5.2, 1.8, -2.7, 2.6);
+    part(1.5, 4.3, 1.6, 2.6, 2.2);
+    mesh(new THREE.PlaneGeometry(0.8, 1.2), basic(0x120408), 0, 0.6, 1.53, house);
+    glowSprite(0xff7a30, 6, 0, 1, 2, 0.35, house);
+    tall.push(house);
+
+    // Rusty iron fence with gaps
+    const bar = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5), tip = new THREE.ConeGeometry(0.09, 0.22, 5);
+    const rail = new THREE.BoxGeometry(0.5, 0.06, 0.05);
+    const iron = lambert(0x6a5a66, { emissive: 0x140c12 });
+    const r = half + 7.5;
+    for (let i = 0; i < 150; i++) {
+      const a = i / 150 * Math.PI * 2;
+      if (Math.sin(a * 5) > 0.72) continue;
+      const post = group(Math.cos(a) * r, 0, Math.sin(a) * r);
+      post.rotation.y = -a + Math.PI / 2;
+      mesh(bar, iron, 0, 0.55, 0, post);
+      mesh(tip, iron, 0, 1.18, 0, post);
+      mesh(rail, iron, 0.22, 0.85, 0, post);
+    }
+
+    // Candles around the summoning circle
+    const wax = new THREE.CylinderGeometry(0.08, 0.09, 0.4, 8), tallow = lambert(0xe8ddc0, { emissive: 0x332a1a });
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2, cr = half * 1.42 + 0.75;
+      const candle = group(Math.cos(a) * cr, 0, Math.sin(a) * cr);
+      candle.scale.y = between(0.7, 1.3);
+      mesh(wax, tallow, 0, 0.2, 0, candle);
+      const flame = glowSprite(0xffb03a, 0.6, 0, 0.55, 0, 1, candle);
+      const phase = random() * 9;
+      animate(() => { flame.scale.setScalar(0.5 + 0.16 * Math.sin(time * 13 + phase) * Math.sin(time * 5)); });
+    }
+
+    // A bubbling cauldron
+    const pot = group(half + 5.8, 0, 1.2);
+    const black = lambert(0x1b161c, { emissive: 0x0a070a });
+    mesh(new THREE.SphereGeometry(1.1, 18, 12, 0, Math.PI * 2, 0.7, Math.PI - 0.7), black, 0, 0.95, 0, pot);
+    mesh(new THREE.TorusGeometry(0.72, 0.12, 8, 24), black, 0, 1.78, 0, pot).rotation.x = Math.PI / 2;
+    const brew = mesh(new THREE.CircleGeometry(0.7, 20), basic(0x5dff3a), 0, 1.74, 0, pot);
+    brew.rotation.x = -Math.PI / 2;
+    glowSprite(0x4dff30, 4, 0, 2, 0, 0.45, pot);
+    const goo = basic(0x9dff6a, { transparent: true, opacity: 0.8 });
+    for (let i = 0; i < 10; i++) {
+      const bubble = ball(goo, 0.12, 0, 1.8, 0, pot);
+      const bx = between(-0.4, 0.4), bz = between(-0.4, 0.4), start = random(), pace = between(0.4, 0.9);
+      animate(() => {
+        const t = (start + time * pace) % 1;
+        bubble.position.set(bx + Math.sin(time * 3 + i) * 0.1, 1.76 + t * 1.5, bz);
+        bubble.scale.setScalar(0.16 * (1 - t));
+      });
+    }
+    tall.push(pot);
+
+    // Drifting ghosts
+    const profile = [[0.05, 1.15], [0.28, 1.05], [0.4, 0.8], [0.42, 0.45], [0.5, 0.15], [0.62, -0.1]]
+      .map(([px, py]) => new THREE.Vector2(px, py));
+    const sheet = new THREE.LatheGeometry(profile, 24);
+    const p = sheet.attributes.position;
+    for (let i = 0; i < p.count; i++) { // a ragged, wavy hem
+      if (p.getY(i) < 0.2) p.setY(i, p.getY(i) + 0.18 * Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 7));
+    }
+    const hole = basic(0x08040a);
+    for (let i = 0; i < 6; i++) {
+      const spirit = group();
+      mesh(sheet, basic(0x9690bc, { transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0, spirit);
+      for (const side of [-0.14, 0.14]) ball(hole, 0.08, side, 0.82, 0.36, spirit).scale.y = 0.12;
+      ball(hole, 0.09, 0, 0.55, 0.4, spirit).scale.y = 0.13;
+      glowSprite(0x9a8adf, 1.8, 0, 0.5, 0, 0.14, spirit);
+      const gr = half + between(4.5, 10), h = between(0.8, 4), start = i * 1.1, pace = between(0.08, 0.2);
+      animate(() => {
+        const a = start + time * pace;
+        spirit.position.set(Math.cos(a) * gr, h + Math.sin(time * 1.3 + i) * 0.5, Math.sin(a) * gr);
+        spirit.rotation.y = -a;
+        spirit.rotation.z = Math.sin(time * 0.9 + i) * 0.15;
+      });
+      tall.push(spirit);
+    }
+  }
+
   const BUILDERS = { cartoon, neon, forest, nightmare };
 
   function dispose() {
     root.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
       if (o.geometry && !o.isSprite && o.geometry !== sphere && o.geometry !== rock) o.geometry.dispose();
       if (o.material) {
-        if (o.material.map && o.material.map !== glowMap) o.material.map.dispose();
-        o.material.dispose();
+        for (const m of [].concat(o.material)) {
+          if (m.map && m.map !== glowMap) m.map.dispose();
+          m.dispose();
+        }
       }
     });
     scene.remove(root);
@@ -661,8 +842,10 @@ const Scenery = (() => {
       for (const object of tall) {
         const { x, z } = object.position;
         const distance = Math.hypot(x, z);
-        const inFront = distance > 0 && (x * vx + z * vz) / distance > 0.72;
-        object.visible = !(inFront && distance < pitSize / 2 + 16);
+        const facing = distance > 0 ? (x * vx + z * vz) / distance : 0;
+        const inFront = facing > 0.72 && distance < (object.userData.reach || pitSize / 2 + 16);
+        const behind = facing < -0.8 && distance < pitSize / 2 + 12; // keeps the view calm
+        object.visible = !inFront && !behind;
       }
       flash = Math.max(0, flash - dt * 2.2);
       return flash * (0.5 + 0.5 * Math.abs(Math.sin(flash * 25)));
