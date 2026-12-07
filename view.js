@@ -96,7 +96,7 @@ function addCube(group, position, type, kind) {
     if (materials.edge) cube.add(new THREE.LineSegments(edgeGeometry, materials.edge));
     if (materials.outline) {
       const outline = new THREE.Mesh(materials.look.geometry, materials.outline);
-      outline.scale.setScalar(1.06);
+      outline.scale.setScalar(materials.look.jelly ? 1.045 : 1.06);
       cube.add(outline);
     }
   }
@@ -179,8 +179,50 @@ function drawStack({ fall, landed } = {}) {
       cube.userData.velocity = 0;
       cube.position.y += cube.userData.above;
     }
-    if (bouncing.has(`${x},${y},${z}`)) cube.userData.bounce = 0;
+    if (materials.look.jelly) {
+      const data = cube.userData;
+      data.jelly = Jelly.spring();
+      data.phase = x * 1.7 + y * 2.3 + z * 1.1;
+      if (bouncing.has(`${x},${y},${z}`)) Jelly.kick(data.jelly, 7);
+      cube.matrixAutoUpdate = false;
+      shapeJellyCube(cube);
+    } else if (bouncing.has(`${x},${y},${z}`)) {
+      cube.userData.bounce = 0;
+    }
   })));
+  if (materials.look.jelly && landed) ripple(landed);
+}
+
+// The cubes under a landing get a weaker kick, a moment later.
+function ripple(landed) {
+  for (const cube of stackGroup.children) {
+    const { x, z } = cube.position;
+    for (const hit of landed) {
+      const at = toWorld(hit.x, hit.y, hit.z);
+      const below = at.y - cube.userData.homeY;
+      if (below > 0.5 && Math.abs(at.x - x) < 0.5 && Math.abs(at.z - z) < 0.5) {
+        Jelly.kick(cube.userData.jelly, 4.5 / (1 + below * 0.5), below * 0.04);
+        break;
+      }
+    }
+  }
+}
+
+function shapeJellyCube(cube) {
+  const data = cube.userData;
+  const breathing = 0.018 * Math.sin(clock * 3 + data.phase); // never quite still
+  Jelly.shape(cube.matrix, cube.position, data.jelly.value + breathing, 0, 0, 0.47);
+  cube.matrixWorldNeedsUpdate = true;
+}
+
+// The falling block's own wobble: squash, and leaning when it moves sideways.
+const pieceSquash = Jelly.spring();
+const leanX = Jelly.spring();
+const leanZ = Jelly.spring();
+pieceGroup.matrixAutoUpdate = false;
+
+function wobblePiece(strength) {
+  Jelly.kick(pieceSquash, strength);
 }
 
 // The falling block glides and turns smoothly instead of jumping.
@@ -197,6 +239,7 @@ const TURN_AXES = {
 
 // Starts the turn animation: show the new shape turned back, then ease it into place.
 function spinPiece(axis, dir) {
+  wobblePiece(3.2);
   pieceGroup.quaternion.premultiply(
     new THREE.Quaternion().setFromAxisAngle(TURN_AXES[axis], -dir * Math.PI / 2));
 }
@@ -218,7 +261,11 @@ function drawPiece() {
   const center = toWorld(piece.x + middle[0], piece.y + middle[1], piece.z + middle[2]);
   if (shownPiece === piece) {
     slide.add(pieceCenter).sub(center);
+    // The top of a jelly block lags behind when it is pushed sideways.
+    Jelly.kick(leanX, (pieceCenter.x - center.x) * 4.5);
+    Jelly.kick(leanZ, (pieceCenter.z - center.z) * 4.5);
   } else {
+    for (const s of [pieceSquash, leanX, leanZ]) s.value = s.velocity = 0;
     slide.set(0, 1.5, 0); // a new block drifts in from above
     pieceGroup.quaternion.identity();
     shownPiece = piece;
@@ -245,6 +292,33 @@ function drawPiece() {
   }
 }
 
+// Places the falling block, with its wobble in a jelly theme.
+function shapePiece(dt, gliding) {
+  if (!materials || !materials.look.jelly) {
+    pieceGroup.updateMatrix();
+  } else {
+    // Falling fast stretches it tall and thin.
+    Jelly.step(pieceSquash, dt, gliding ? -0.3 * fastSpeed() / FAST_TOP : 0);
+    Jelly.step(leanX, dt);
+    Jelly.step(leanZ, dt);
+    const tall = piece ? extent(piece.cells, 2) : 1;
+    const clamp = a => Math.max(-0.35, Math.min(0.35, a));
+    Jelly.shape(pieceGroup.matrix, pieceGroup.position, pieceSquash.value,
+                clamp(leanX.value), clamp(leanZ.value), tall / 2, pieceGroup.quaternion);
+    pieceGroup.matrix.scale(pieceGroup.scale);
+  }
+  pieceGroup.matrixWorldNeedsUpdate = true;
+}
+
+// A jelly cube dropping after a line clear, with a splat when it arrives.
+function fallOntoStack(cube, dt) {
+  const data = cube.userData;
+  data.velocity += 30 * dt;
+  data.above = Math.max(0, data.above - data.velocity * dt);
+  cube.position.y = data.homeY + data.above;
+  if (data.above === 0) Jelly.kick(data.jelly, 5);
+}
+
 // Moves the animations along by dt seconds.
 function updateView(dt) {
   clock += dt;
@@ -260,7 +334,9 @@ function updateView(dt) {
   pieceGroup.quaternion.slerp(noTurn, ease);
   // A resting block throbs faster and faster until it settles.
   const settling = piece ? Math.min(1, piece.lockTimer / LOCK_SECONDS) : 0;
-  pieceGroup.scale.setScalar(1 - 0.07 * settling * Math.abs(Math.sin(clock * 16)));
+  const throb = 1 - 0.07 * settling * Math.abs(Math.sin(clock * 16));
+  pieceGroup.scale.setScalar(throb);
+  shapePiece(dt, gliding);
   if (materials) {
     const pulse = 0.3 + 0.1 * Math.sin(clock * 5);
     materials.ghost.forEach(m => { m.opacity = pulse; });
@@ -272,7 +348,11 @@ function updateView(dt) {
   }
   for (const cube of stackGroup.children) {
     const data = cube.userData;
-    if (data.above > 0) {
+    if (data.jelly) {
+      if (data.above > 0) fallOntoStack(cube, dt);
+      Jelly.step(data.jelly, dt);
+      shapeJellyCube(cube);
+    } else if (data.above > 0) {
       data.velocity += 30 * dt;
       data.above = Math.max(0, data.above - data.velocity * dt);
       cube.position.y = data.homeY + data.above;

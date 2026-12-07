@@ -179,6 +179,10 @@ const Sound = (() => {
       if (!ready()) return;
       tone({ freq: hard ? 160 : 120, to: 40, wave: 'sine', length: 0.2, volume: hard ? 0.5 : 0.3 });
       noise({ length: hard ? 0.25 : 0.1, volume: hard ? 0.3 : 0.12, freq: hard ? 900 : 500, to: 100 });
+      if (themeKey === 'cartoon') { // a springy "boing" for the jelly
+        tone({ freq: 190, to: 430, wave: 'sine', length: 0.12, volume: 0.18, at: audio.currentTime + 0.03 });
+        tone({ freq: 380, to: 230, wave: 'sine', length: 0.16, volume: 0.12, at: audio.currentTime + 0.14 });
+      }
     },
 
     // A rising whoosh when you start falling fast.

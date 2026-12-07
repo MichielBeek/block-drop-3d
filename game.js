@@ -255,6 +255,7 @@ function updateGame(dt) {
       piece.touching = true;
       FX.land(cubesOf(piece), piece.fastSteps);
       Sound.land(piece.fastSteps > 2);
+      wobblePiece(piece.fastSteps > 2 ? 8 : 5);
       piece.fastSteps = 0;
     }
     fallTimer = 0;

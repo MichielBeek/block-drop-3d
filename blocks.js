@@ -79,31 +79,76 @@ const BlockLooks = (() => {
     return geometry;
   }
 
+  // A puffy cube: very round corners and faces that bulge out.
+  function jellyCube() {
+    const geometry = new THREE.BoxGeometry(S, S, S, 10, 10, 10);
+    const h = S / 2, radius = 0.25, inner = h - radius;
+    const position = geometry.attributes.position;
+    const normal = geometry.attributes.normal;
+    const v = new THREE.Vector3(), core = new THREE.Vector3(), out = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i);
+      const bulge = [v.x, v.y, v.z]
+        .map(a => Math.abs(a) > h - 0.001 ? 1 : Math.cos(a / h * Math.PI / 2))
+        .reduce((all, part) => all * part, 1);
+      core.copy(v).clampScalar(-inner, inner);
+      out.copy(v).sub(core).normalize();
+      v.copy(core).addScaledVector(out, radius + 0.055 * bulge);
+      position.setXYZ(i, v.x, v.y, v.z);
+      normal.setXYZ(i, out.x, out.y, out.z);
+    }
+    return geometry;
+  }
+
+  // Adds a light rim around the edges, which makes a surface look like jelly.
+  function gummy(material) {
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
+        float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+        outgoingLight += (diffuseColor.rgb * 0.7 + 0.3) * rim * 0.75;
+        // a white glint near one corner of every face
+        float blob = length((vUv - vec2(0.31, 0.71)) * vec2(1.0, 1.35));
+        float dot2 = length(vUv - vec2(0.52, 0.79));
+        float glint = max(smoothstep(0.17, 0.10, blob), smoothstep(0.065, 0.035, dot2));
+        outgoingLight = mix(outgoingLight, vec3(1.0), glint * 0.75);
+        #include <output_fragment>`);
+    };
+    material.customProgramCacheKey = () => 'gummy';
+    return material;
+  }
+
   const LOOKS = {
-    // Shiny candy with a dark comic-book outline.
+    // Squishy jelly candy with a dark comic-book outline.
     cartoon: () => {
       const map = paint((g, s) => {
-        g.fillStyle = '#e4e4e4';
+        g.fillStyle = '#d2d2d2';
         g.fillRect(0, 0, s, s);
-        const shine = g.createRadialGradient(40, 36, 4, 60, 60, 90);
+        const shine = g.createRadialGradient(46, 44, 4, 56, 56, 84);
         shine.addColorStop(0, '#ffffff');
         shine.addColorStop(1, 'rgba(255,255,255,0)');
         g.fillStyle = shine;
         g.fillRect(0, 0, s, s);
-        g.fillStyle = '#ffffff';
+        g.fillStyle = 'rgba(255,255,255,0.95)';
         g.beginPath();
-        g.ellipse(36, 30, 18, 10, -0.7, 0, 7);
+        g.ellipse(40, 38, 20, 13, -0.75, 0, 7);
         g.fill();
         g.beginPath();
-        g.arc(60, 20, 5, 0, 7);
+        g.arc(62, 27, 5, 0, 7);
         g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.7)'; // little bubbles inside the jelly
+        for (const [x, y, r] of [[92, 90, 5], [80, 102, 3], [101, 74, 2.5]]) {
+          g.beginPath();
+          g.arc(x, y, r, 0, 7);
+          g.fill();
+        }
       });
       return {
-        geometry: roundedCube(0.15),
+        geometry: jellyCube(),
         outline: 0x23314d,
-        material: color => new THREE.MeshPhongMaterial({
-          color, map, shininess: 25, specular: 0x222222, emissive: color, emissiveIntensity: 0.12,
-        }),
+        jelly: true,
+        material: color => gummy(new THREE.MeshPhongMaterial({
+          color, map, shininess: 12, specular: 0x111111, emissive: color, emissiveIntensity: 0.14,
+        })),
       };
     },
 
