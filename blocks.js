@@ -213,8 +213,8 @@ const BlockLooks = (() => {
     },
     neon: (g, s) => {
       g.fillStyle = '#0d0b2b'; g.fillRect(0, 0, s, s);
-      g.strokeStyle = '#1d6f8f'; g.lineWidth = 6; g.strokeRect(10, 10, s - 20, s - 20);
-      g.fillStyle = '#00e5ff'; g.beginPath(); g.arc(s / 2, s / 2, 5, 0, 7); g.fill();
+      g.strokeStyle = '#4a2c8f'; g.lineWidth = 6; g.strokeRect(10, 10, s - 20, s - 20);
+      g.fillStyle = '#b026ff'; g.beginPath(); g.arc(s / 2, s / 2, 5, 0, 7); g.fill();
     },
     forest: (g, s) => {
       g.fillStyle = '#7a5a38'; g.fillRect(0, 0, s, s);

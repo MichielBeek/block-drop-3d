@@ -40,9 +40,9 @@ function toWorld(x, y, z) {
 function buildMaterials(key) {
   if (materials) {
     const { map, emissiveMap } = materials.solid[0]; // the block pictures
-    [map, emissiveMap].forEach(t => t && t.dispose());
+    [map, emissiveMap, materials.tile.map].forEach(t => t && t.dispose());
     [...materials.solid, ...materials.falling, ...materials.ghost,
-     materials.edge, materials.ghostEdge, materials.outline].forEach(m => m && m.dispose());
+     materials.edge, materials.ghostEdge, materials.outline, materials.tile].forEach(m => m && m.dispose());
     materials.look.geometry.dispose();
   }
   const look = BlockLooks.create(key);
@@ -56,15 +56,31 @@ function buildMaterials(key) {
     look,
     solid: theme.blocks.map(c => look.material(c)),
     falling: theme.blocks.map(falling),
-    ghost: theme.blocks.map(color => new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.3, depthWrite: false,
+    // The landing marker has one color per theme, whatever the block's color.
+    ghost: theme.blocks.map(() => new THREE.MeshBasicMaterial({
+      color: theme.marker.fill, transparent: true, opacity: 0.35, depthWrite: false,
     })),
+    tile: new THREE.MeshBasicMaterial({
+      color: theme.marker.edge, map: tileTexture(), transparent: true, opacity: 0.7, depthWrite: false,
+    }),
     edge: look.edges ? new THREE.LineBasicMaterial({ color: look.edges }) : null,
     outline: look.outline
       ? new THREE.MeshBasicMaterial({ color: look.outline, side: THREE.BackSide }) : null,
-    ghostEdge: new THREE.LineBasicMaterial({ color: theme.grid }),
+    ghostEdge: new THREE.LineBasicMaterial({ color: theme.marker.edge }),
   };
 }
+
+const tileGeometry = new THREE.PlaneGeometry(0.96, 0.96);
+tileGeometry.rotateX(-Math.PI / 2);
+
+// A square with a bright rim, laid under the landing marker.
+const tileTexture = () => BlockLooks.paint((g, s) => {
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.fillRect(0, 0, s, s);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 16;
+  g.strokeRect(8, 8, s - 16, s - 16);
+}, 64);
 
 // kind is 'solid' (landed), 'falling' or 'ghost'.
 function addCube(group, position, type, kind) {
@@ -214,6 +230,13 @@ function drawPiece() {
     if (!falling.has(`${cx},${cy},${cz + ghostZ}`)) {
       addCube(ghostGroup, toWorld(x, y, ghostZ + cz), piece.type, 'ghost');
     }
+    // A bright tile on the surface below each column of the block.
+    if (!piece.cells.some(c => c[0] === cx && c[1] === cy && c[2] < cz)) {
+      const tile = new THREE.Mesh(tileGeometry, materials.tile);
+      tile.position.copy(toWorld(x, y, ghostZ + cz));
+      tile.position.y -= 0.48;
+      ghostGroup.add(tile);
+    }
   }
 }
 
@@ -226,8 +249,11 @@ function updateView(dt) {
   slide.multiplyScalar(1 - ease);
   pieceGroup.position.copy(pieceCenter).add(slide);
   pieceGroup.quaternion.slerp(noTurn, ease);
+  // A resting block throbs faster and faster until it settles.
+  const settling = piece ? Math.min(1, piece.lockTimer / LOCK_SECONDS) : 0;
+  pieceGroup.scale.setScalar(1 - 0.07 * settling * Math.abs(Math.sin(clock * 16)));
   if (materials) {
-    const pulse = 0.26 + 0.1 * Math.sin(clock * 5);
+    const pulse = 0.3 + 0.1 * Math.sin(clock * 5);
     materials.ghost.forEach(m => { m.opacity = pulse; });
     const glow = materials.look.pulse;
     if (glow) {

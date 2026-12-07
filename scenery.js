@@ -257,7 +257,7 @@ const Scenery = (() => {
 
     // Platform with pulsing rings
     mesh(new THREE.CylinderGeometry(half + 2, half + 2.4, 0.32, 8), basic(0x0d0b2b), 0, -0.23, 0);
-    [[half + 2, 0x00e5ff], [half + 3.2, 0xff2079], [half + 4.4, 0x7a2cff]].forEach(([r, color], i) => {
+    [[half + 2, 0xb026ff], [half + 3.2, 0xff2079], [half + 4.4, 0x7a2cff]].forEach(([r, color], i) => {
       const ring = mesh(new THREE.TorusGeometry(r, 0.07, 6, 96), basic(color, { transparent: true }), 0, 0, 0);
       ring.rotation.x = Math.PI / 2;
       animate(() => { ring.material.opacity = 0.45 + 0.55 * Math.max(0, Math.sin(time * 3.4 - i * 1.1)); });

@@ -2,7 +2,10 @@
 // Drawing is in view.js, effects in effects.js and sound in audio.js.
 // Game coordinates: x = left/right, y = near/far, z = height (up).
 
-const FAST_SECONDS = 0.07;  // time per step while Shift is held
+const FAST_START = 0.16;    // time per step when you start holding Space
+const FAST_END = 0.035;     // shortest time per step after holding it a while
+const LOCK_SECONDS = 0.8;   // time to still move a block after it touches down
+const MAX_LOCK_RESETS = 15; // moves that restart that time, so you can't stall forever
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
 
 const PIECES = [
@@ -27,6 +30,7 @@ let running = false;    // false on the start and game over screens
 let paused = false;     // true while the settings menu is open
 let fallTimer = 0;
 let fastFall = false;
+let fastHeld = 0;       // how long Space has been held, in seconds
 let speed = 3;          // 1 (slow) to 10 (fast), set with the slider
 
 // ---------- Rules ----------
@@ -74,7 +78,8 @@ function spawnPiece() {
     endGame();
     return;
   }
-  piece = { type, cells, x, y, z };
+  // lockTimer: how long it has been resting. lowest: deepest layer reached so far.
+  piece = { type, cells, x, y, z, lockTimer: 0, resets: 0, lowest: z, touching: false, fastSteps: 0 };
   followTarget();
   drawPiece();
 }
@@ -105,18 +110,48 @@ function followTarget() {
   return any;
 }
 
+// ---------- Turning ----------
+
 // axis: 'z' spins flat, 'x' tips forward/back, 'y' tips left/right. dir is 1 or -1.
-function rotate(axis, dir) {
-  if (!canAct()) return;
-  let cells = piece.cells.map(([x, y, z]) => {
+// Returns the turned shape, shifted so its smallest coordinates are 0 again.
+function turned(cells, axis, dir) {
+  const result = cells.map(([x, y, z]) => {
     if (axis === 'z') return [-dir * y, dir * x, z];
     if (axis === 'x') return [x, -dir * z, dir * y];
     return [dir * z, y, -dir * x];
   });
-  // Shift the turned shape so its smallest coordinates are 0 again.
-  const min = [0, 1, 2].map(i => Math.min(...cells.map(c => c[i])));
-  cells = cells.map(c => c.map((v, i) => v - min[i]));
+  const min = [0, 1, 2].map(i => Math.min(...result.map(c => c[i])));
+  return result.map(c => c.map((v, i) => v - min[i] + 0));
+}
 
+// A text that is equal for two shapes that look the same.
+const shapeKey = cells => cells.map(c => c.join(',')).sort().join(' ');
+
+const TURNS = [['z', 1], ['x', 1], ['y', 1], ['z', -1], ['x', -1], ['y', -1]];
+
+// Every different position a shape can have, in an order where each is
+// (almost always) one quarter turn after the one before.
+function allPositions(start) {
+  const list = [start];
+  const seen = new Set([shapeKey(start)]);
+  for (let i = 0; i < list.length; i++) {
+    // Prefer turning the latest position; otherwise branch off an earlier one.
+    let next = null;
+    for (let from = list.length - 1; from >= 0 && !next; from--) {
+      next = TURNS.map(([axis, dir]) => turned(list[from], axis, dir))
+        .find(cells => !seen.has(shapeKey(cells))) || null;
+    }
+    if (!next) break;
+    seen.add(shapeKey(next));
+    list.push(next);
+  }
+  return list;
+}
+
+const POSITIONS = PIECES.map(p => allPositions(p.cells));
+
+// Gives the falling block a new shape, if there is room. axis/dir drive the animation.
+function changeShape(cells, axis, dir) {
   // Keep the shape centered on the spot where it was.
   const base = [0, 1, 2].map(i =>
     Math.trunc((extent(piece.cells, i) - extent(cells, i)) / 2));
@@ -124,53 +159,110 @@ function rotate(axis, dir) {
 
   // If it would hit something, try nudging it over (a "wall kick").
   const kicks = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0],
-                 [2, 0, 0], [-2, 0, 0], [0, 2, 0], [0, -2, 0], [0, 0, 1]];
+                 [2, 0, 0], [-2, 0, 0], [0, 2, 0], [0, -2, 0], [0, 0, 1], [0, 0, 2]];
   for (const [kx, ky, kz] of kicks) {
     if (fits(cells, x + kx, y + ky, z + kz)) {
       Object.assign(piece, { cells, x: x + kx, y: y + ky, z: z + kz });
       followTarget();
-      spinPiece(axis, dir);
+      nudged();
+      if (axis) spinPiece(axis, dir);
       drawPiece();
       Sound.rotate();
-      return;
+      return true;
     }
+  }
+  return false;
+}
+
+function rotate(axis, dir) {
+  if (!canAct()) return;
+  if (!changeShape(turned(piece.cells, axis, dir), axis, dir)) Sound.blocked();
+}
+
+// Right-click: go to the next position, so every direction can be reached.
+function nextPosition() {
+  if (!canAct()) return;
+  const list = POSITIONS[piece.type];
+  const now = list.findIndex(cells => shapeKey(cells) === shapeKey(piece.cells));
+  for (let step = 1; step < list.length; step++) {
+    const cells = list[(now + step) % list.length];
+    const key = shapeKey(cells);
+    const turn = TURNS.find(([a, d]) => shapeKey(turned(piece.cells, a, d)) === key) || [];
+    if (changeShape(cells, ...turn)) return;
   }
   Sound.blocked();
 }
 
-function stepDown() {
-  if (tryMove(0, 0, -1)) {
-    followTarget();
-    drawPiece();
-  } else {
-    lockPiece(0);
+// A flick tips around one level axis. If that would not change how the block
+// looks (a bar rolling along its own length), tip around the other one.
+function tip(axis, dir) {
+  if (!canAct()) return;
+  const same = shapeKey(turned(piece.cells, axis, dir)) === shapeKey(piece.cells);
+  rotate(same ? (axis === 'x' ? 'y' : 'x') : axis, dir);
+}
+
+// ---------- Falling and landing ----------
+
+const resting = () => !fits(piece.cells, piece.x, piece.y, piece.z - 1);
+
+const cubesOf = p => p.cells.map(([x, y, z]) => ({ x: p.x + x, y: p.y + y, z: p.z + z, type: p.type }));
+
+// The player moved or turned a resting block: give them time again.
+function nudged() {
+  if (piece.lockTimer > 0 && piece.resets < MAX_LOCK_RESETS) {
+    piece.lockTimer = 0;
+    piece.resets++;
   }
 }
 
-function hardDrop() {
-  if (!canAct()) return;
-  let distance = 0;
-  while (tryMove(0, 0, -1)) distance++;
-  lockPiece(distance);
+// Holding Space speeds up: the time per step halves every 0.4 seconds.
+function fastSeconds() {
+  return Math.min(fallSeconds(), Math.max(FAST_END, FAST_START * Math.pow(0.5, fastHeld / 0.4)));
 }
 
-// dropped = how many layers a Space-bar drop fell (0 for a normal landing).
-function lockPiece(dropped) {
+// Moves the falling block along by dt seconds.
+function updateGame(dt) {
+  if (!canAct()) return;
+  if (resting()) {
+    if (!piece.touching) { // the moment it touches down
+      piece.touching = true;
+      FX.land(cubesOf(piece), piece.fastSteps);
+      Sound.land(piece.fastSteps > 2);
+      piece.fastSteps = 0;
+    }
+    fallTimer = 0;
+    piece.lockTimer += dt;
+    if (piece.lockTimer >= LOCK_SECONDS) lockPiece();
+    return;
+  }
+  piece.touching = false;
+  fallTimer += dt;
+  if (fastFall) fastHeld += dt;
+  if (fallTimer < (fastFall ? fastSeconds() : fallSeconds())) return;
+  fallTimer = 0;
+  tryMove(0, 0, -1);
+  if (fastFall) piece.fastSteps++;
+  if (piece.z < piece.lowest) Object.assign(piece, { lowest: piece.z, lockTimer: 0, resets: 0 });
+  followTarget();
+  drawPiece();
+}
+
+// The block becomes part of the stack.
+function lockPiece() {
   let overflow = false;
   const landed = [];
-  for (const [cx, cy, cz] of piece.cells) {
-    const x = piece.x + cx, y = piece.y + cy, z = piece.z + cz;
-    if (z >= HEIGHT) {
+  for (const cube of cubesOf(piece)) {
+    if (cube.z >= HEIGHT) {
       overflow = true;
     } else {
-      layers[z][y][x] = piece.type;
-      landed.push({ x, y, z, type: piece.type });
+      layers[cube.z][cube.y][cube.x] = cube.type;
+      landed.push(cube);
     }
   }
   piece = null;
   fallTimer = 0;
-  FX.land(landed, dropped);
-  Sound.land(dropped > 0);
+  fastFall = false; // the next block only speeds up when you press Space again
+  Sound.lock();
   if (overflow) {
     drawStack();
     endGame();
@@ -259,6 +351,7 @@ function canAct() {
 function moveOnScreen(side, away) {
   const { forward, right } = viewDirections();
   if (tryMove(side * right[0] + away * forward[0], side * right[1] + away * forward[1], 0)) {
+    nudged();
     Sound.move();
     drawPiece();
   }
@@ -267,19 +360,19 @@ function moveOnScreen(side, away) {
 // Tip the block toward you (1) or away (-1), as seen on screen.
 function tipForward(dir) {
   const [x, y] = viewDirections().right;
-  if (x) rotate('x', dir * x); else rotate('y', dir * y);
+  if (x) tip('x', dir * x); else tip('y', dir * y);
 }
 
 // Tip the block to the right (1) or left (-1), as seen on screen.
 function tipSideways(dir) {
   const [x, y] = viewDirections().forward;
-  if (x) rotate('x', dir * x); else rotate('y', dir * y);
+  if (x) tip('x', dir * x); else tip('y', dir * y);
 }
 
 // ---------- Mouse ----------
 
 // Hold left and drag to turn the camera. Right button rotates the block:
-// a click spins it flat, a flick tips it in the direction of the flick.
+// a click steps through every position, a flick tips it in that direction.
 const FLICK_PIXELS = 18;
 const canvas = renderer.domElement;
 let drag = null; // the mouse button being held: { button, startX, startY, x, y }
@@ -303,6 +396,7 @@ window.addEventListener('mousemove', event => {
   if (event.target !== canvas || !canAct()) return;
   target = pointedSquare(event);
   if (followTarget()) {
+    nudged();
     Sound.move();
     drawPiece();
   }
@@ -312,7 +406,7 @@ window.addEventListener('mouseup', event => {
   if (!drag || event.button !== drag.button) return;
   if (drag.button === 2) {
     const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) < FLICK_PIXELS) rotate('z', 1);
+    if (Math.hypot(dx, dy) < FLICK_PIXELS) nextPosition();
     else if (Math.abs(dx) > Math.abs(dy)) tipSideways(Math.sign(dx));
     else tipForward(Math.sign(dy));
   }
@@ -347,20 +441,23 @@ window.addEventListener('keydown', event => {
   }
   if (event.key === 'm' || event.key === 'M') toggleSound();
   if (!canAct()) return;
-  if (event.key === 'Shift') fastFall = true;
+  if (event.key === 'Shift' || event.code === 'Space') {
+    event.preventDefault();
+    if (!event.repeat) {
+      fastFall = true;
+      fastHeld = 0;
+      fallTimer = fallSeconds(); // react at once
+    }
+  }
   if (ARROWS[event.key]) {
     event.preventDefault();
     target = null; // the keyboard takes over until the mouse moves again
     moveOnScreen(...ARROWS[event.key]);
   }
-  if (event.code === 'Space') {
-    event.preventDefault();
-    if (!event.repeat) hardDrop();
-  }
 });
 
 window.addEventListener('keyup', event => {
-  if (event.key === 'Shift') fastFall = false;
+  if (event.key === 'Shift' || event.code === 'Space') fastFall = false;
 });
 
 window.addEventListener('blur', () => { fastFall = false; drag = null; });
@@ -485,14 +582,7 @@ function frame(time) {
   // Cap the step so a hidden tab doesn't make the block jump when you return.
   const elapsed = Math.max(0, Math.min((time - lastTime) / 1000, 0.1));
   lastTime = time;
-  if (canAct()) {
-    fallTimer += elapsed;
-    const interval = fastFall ? FAST_SECONDS : fallSeconds();
-    if (fallTimer >= interval) {
-      fallTimer = 0;
-      stepDown();
-    }
-  }
+  updateGame(elapsed);
   updateView(elapsed);
   FX.update(elapsed);
   renderFrame();
