@@ -26,6 +26,7 @@ const PIECES = [
 let size = 5;           // width and depth of the pit
 let layers = [];        // layers[z][y][x] = piece number, or null when empty
 let piece = null;       // the falling block: { type, cells, x, y, z }
+let nextType = null;    // the block that comes after it
 let target = null;      // square the mouse is pointing at: { x, y }
 let score = 0;
 let cleared = 0;
@@ -56,6 +57,7 @@ function newGame() {
   cleared = 0;
   fallTimer = 0;
   piece = null;
+  nextType = null;
   endCombo();
   FX.reset();
   drawStack();
@@ -75,8 +77,12 @@ function fits(cells, x, y, z) {
   });
 }
 
+const randomType = () => Math.floor(Math.random() * PIECES.length);
+
 function spawnPiece() {
-  const type = Math.floor(Math.random() * PIECES.length);
+  const type = nextType ?? randomType();
+  nextType = randomType();
+  Preview.show(nextType);
   const cells = PIECES[type].cells.map(c => [...c]);
   const x = Math.floor((size - extent(cells, 0)) / 2);
   const y = Math.floor((size - extent(cells, 1)) / 2);
@@ -532,7 +538,8 @@ const comboBar = document.getElementById('combo-bar');
 function showCombo() {
   comboBox.classList.toggle('hidden', comboTimer <= 0);
   if (comboTimer <= 0) return;
-  comboText.textContent = `NEXT CLEAR x${Math.min(combo + 1, MAX_COMBO)}`;
+  const next = Math.min(combo + 1, MAX_COMBO);
+  comboText.textContent = combo > 1 ? `COMBO ×${combo}  ·  NEXT ×${next}` : `QUICK! NEXT ×${next}`;
   comboBar.style.width = `${comboTimer / COMBO_SECONDS * 100}%`;
 }
 
@@ -568,7 +575,9 @@ function endGame() {
   drawPiece(); // removes the falling block from the screen
   endCombo();
   Sound.gameOver();
+  Preview.show(null);
   document.getElementById('final-score').textContent = score;
+  UI.gameOver(score);
   gameOverOverlay.classList.remove('hidden');
 }
 
@@ -586,7 +595,7 @@ function closeSettings() {
 
 function toggleSound() {
   const muted = Sound.toggle();
-  soundButton.innerHTML = muted ? '&#128263;' : '&#128266;';
+  soundButton.classList.toggle('muted', muted);
 }
 
 function chooseTheme(key) {

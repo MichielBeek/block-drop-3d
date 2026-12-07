@@ -30,6 +30,14 @@ const FX = (() => {
       g.moveTo(8, 32);
       g.lineTo(56, 32);
       g.stroke();
+    } else if (shape === 'star') { // a four-pointed twinkle
+      g.beginPath();
+      g.moveTo(32, 2);
+      g.quadraticCurveTo(36, 28, 62, 32);
+      g.quadraticCurveTo(36, 36, 32, 62);
+      g.quadraticCurveTo(28, 36, 2, 32);
+      g.quadraticCurveTo(28, 28, 32, 2);
+      g.fill();
     } else { // 'glow': a soft round dot
       const fade = g.createRadialGradient(32, 32, 2, 32, 32, 31);
       fade.addColorStop(0, 'rgba(255,255,255,1)');
@@ -82,6 +90,19 @@ const FX = (() => {
     add(mesh, life, (item, dt, t) => {
       mesh.scale.set(1 + grow.x * t, 1 + grow.y * t, 1 + grow.z * t);
       mesh.material.opacity = opacity * (1 - t);
+    });
+  }
+
+  // A flat ring that spreads out over the pit, like a shockwave.
+  function shockwave(at, color, reach) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64), new THREE.MeshBasicMaterial({
+      color, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(at);
+    add(ring, 0.6, (item, dt, t) => {
+      ring.scale.setScalar(0.5 + reach * (1 - Math.pow(1 - t, 3)));
+      ring.material.opacity = 0.9 * (1 - t);
     });
   }
 
@@ -173,8 +194,37 @@ const FX = (() => {
                 a.add(b).multiplyScalar(0.5), style.beam, 0.55,
                 new THREE.Vector3(alongX ? 0.3 : 1.4, 1.4, alongX ? 1.4 : 0.3), 0.65);
       }
+      // twinkling stars along each cleared line
+      for (const [from, to] of beams) {
+        const a = toWorld(...from), b = toWorld(...to);
+        for (let i = 0; i < 10; i++) {
+          particle({
+            at: a.clone().lerp(b, Math.random()).add(new THREE.Vector3(random(0.3), random(0.3), random(0.3))),
+            velocity: new THREE.Vector3(random(1.5), 2 + Math.random() * 2.5, random(1.5)),
+            color: pick([0xffffff, 0xfff3a0, style.beam]), shape: 'star', scale: 0.55,
+            life: 0.9, gravity: 1.5, drag: 1.5, additive: true,
+          });
+        }
+      }
+      middle.divideScalar(removed.length);
+      shockwave(middle, style.beam, size * 0.9 + lines);
+
+      // every jelly cube left in the stack wobbles, starting nearest the clear
+      for (const cube of stackGroup.children) {
+        if (!cube.userData.jelly) continue;
+        const distance = cube.position.distanceTo(middle);
+        Jelly.kick(cube.userData.jelly, 3.5 / (1 + distance * 0.15), distance * 0.02);
+      }
+
+      if (lines > 1 || combo > 1) {
+        const flash = document.getElementById('flash');
+        flash.classList.remove('go');
+        void flash.offsetWidth; // restarts the animation
+        flash.classList.add('go');
+      }
+
       shake = Math.min(1.2, 0.35 + lines * 0.2);
-      popup(`+${points}`, middle.divideScalar(removed.length), 'popup');
+      popup(`+${points.toLocaleString('en-US')}`, middle, 'popup');
       if (lines > 1) {
         popup(lines === 2 ? 'DOUBLE!' : lines === 3 ? 'TRIPLE!' : `MEGA x${lines}!`, null, 'banner');
       }

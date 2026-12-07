@@ -15,13 +15,14 @@ const ambientLight = new THREE.AmbientLight();
 const sunLight = new THREE.DirectionalLight();
 sunLight.position.set(4, 20, 7);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.mapSize.set(2048, 2048);
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffffff, 0); // sky light from above, bounce light from below
 sunLight.shadow.bias = -0.002;
 const pitGroup = new THREE.Group();
 const stackGroup = new THREE.Group();
 const pieceGroup = new THREE.Group(); // the falling block
 const ghostGroup = new THREE.Group(); // where it will land
-scene.add(ambientLight, sunLight, pitGroup, stackGroup, pieceGroup, ghostGroup);
+scene.add(ambientLight, sunLight, hemiLight, pitGroup, stackGroup, pieceGroup, ghostGroup);
 
 const cubeGeometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
 const edgeGeometry = new THREE.EdgesGeometry(cubeGeometry);
@@ -436,15 +437,20 @@ function placeCamera() {
     };
   };
 
+  // Keep the pit below the floating score panel at the top.
+  const scoreCard = document.getElementById('score-card');
+  const cardBottom = scoreCard ? scoreCard.getBoundingClientRect().bottom : 0;
+  const topSpace = Math.min(0.6, (cardBottom + 24) / height * 2);
+
   let near = 5, far = 400;
   for (let i = 0; i < 30; i++) {
     const distance = (near + far) / 2;
     const p = project(distance);
-    if (!p.behind && p.wide < 0.96 && p.top - p.bottom < 1.9) far = distance;
+    if (!p.behind && p.wide < 0.96 && p.top - p.bottom < 1.9 - topSpace) far = distance;
     else near = distance;
   }
   const p = project(far);
-  camera.setViewOffset(width, height, 0, -(p.top + p.bottom) / 2 * height / 2, width, height);
+  camera.setViewOffset(width, height, 0, -((p.top + p.bottom) / 2 + topSpace / 2) * height / 2, width, height);
 }
 
 // Turn the camera by a mouse drag of dx, dy pixels.
@@ -513,7 +519,14 @@ function applyTheme(key) {
   ambientLight.intensity = theme.ambient.strength;
   sunLight.color.set(theme.sun.color);
   sunLight.intensity = theme.sun.strength;
-  const reach = size * 0.8 + 4; // the area that can receive shadows
+  sunLight.position.set(...(theme.sunPosition || [4, 20, 7]));
+  hemiLight.intensity = theme.hemi ? theme.hemi.strength : 0;
+  if (theme.hemi) {
+    hemiLight.color.set(theme.hemi.sky);
+    hemiLight.groundColor.set(theme.hemi.ground);
+  }
+  // the area that can receive shadows
+  const reach = theme.shadowReach ? size / 2 + theme.shadowReach : size * 0.8 + 4;
   Object.assign(sunLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
   sunLight.shadow.camera.updateProjectionMatrix();
   if (bloom && theme.bloom) Object.assign(bloom, theme.bloom);

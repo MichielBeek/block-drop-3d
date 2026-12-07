@@ -123,120 +123,9 @@ const Scenery = (() => {
     return ground;
   }
 
-  // ---------- Cartoon: a floating island above the clouds ----------
+  // ---------- Cartoon: a floating island above the clouds (see cartoon.js) ----------
 
-  function cartoon(half) {
-    const radius = half + 10;
-    sky(0x2f8fe8, 0xaee4ff, 0xd9f6ff);
-
-    const grass = BlockLooks.paint((g, s) => {
-      g.fillStyle = '#7fd650'; g.fillRect(0, 0, s, s);
-      BlockLooks.speckle(g, s, ['#8fe45c', '#6cc43f', '#9bea6b'], 220, 5);
-    }, 256);
-    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
-    grass.repeat.set(4, 4);
-    flatGround(radius, grass);
-    mesh(new THREE.CylinderGeometry(radius, radius * 0.92, 1.4, 64, 1, true), lambert(0x5fb83a), 0, -0.76, 0);
-    const dirt = mesh(new THREE.ConeGeometry(radius * 0.92, radius * 1.1, 11, 3, true),
-      lambert(0xb07a48, { flatShading: true }), 0, -1.46 - radius * 0.55, 0);
-    dirt.rotation.x = Math.PI;
-
-    // Lollipop trees
-    const trunk = new THREE.CylinderGeometry(0.18, 0.26, 1.4, 8);
-    const wood = lambert(0x9c6b3f);
-    const crowns = [0x3fbf5f, 0x66d94f, 0xff9ec2, 0xffc14d].map(c => lambert(c));
-    for (let i = 0; i < 22; i++) {
-      const [x, z] = spot(half + 3.5, radius - 1.2);
-      const tree = group(x, 0, z);
-      const s = between(0.7, 1.25), leaves = pick(crowns);
-      mesh(trunk, wood, 0, 0.7, 0, tree);
-      ball(leaves, 0.95, 0, 1.9, 0, tree);
-      ball(leaves, 0.6, 0.55, 1.5, 0.2, tree);
-      ball(leaves, 0.55, -0.5, 1.6, -0.2, tree);
-      tree.scale.setScalar(s);
-      tall.push(tree);
-    }
-
-    // Flowers
-    const petals = [0xff5c7a, 0xffffff, 0xffd43b, 0xb97cff].map(c => lambert(c));
-    const heart = lambert(0xffb000);
-    for (let i = 0; i < 110; i++) {
-      const [x, z] = spot(half + 0.8, radius - 0.4);
-      const flower = group(x, 0.12, z);
-      const color = pick(petals);
-      for (let p = 0; p < 5; p++) {
-        const a = p / 5 * Math.PI * 2;
-        ball(color, 0.11, Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14, flower).scale.y = 0.05;
-      }
-      ball(heart, 0.08, 0, 0.04, 0, flower);
-    }
-
-    // A pond with a duck
-    const [px, pz] = [-(half + 3.4), half * 0.4 + 1];
-    const water = mesh(new THREE.CircleGeometry(2.1, 32), lambert(0x3a9fe0), px, 0.0, pz);
-    water.rotation.x = -Math.PI / 2;
-    const duck = group(px, 0.2, pz);
-    const yellow = lambert(0xffe14d);
-    ball(yellow, 0.4, 0, 0, 0, duck).scale.y = 0.28;
-    ball(yellow, 0.24, 0.32, 0.32, 0, duck);
-    mesh(new THREE.ConeGeometry(0.09, 0.22, 8), lambert(0xff8a1f), 0.6, 0.3, 0, duck).rotation.z = -Math.PI / 2;
-    ball(lambert(0x1a1a1a), 0.04, 0.48, 0.4, 0.17, duck);
-    animate(() => {
-      duck.position.set(px + Math.cos(time * 0.5), 0.2 + Math.sin(time * 4) * 0.03, pz + Math.sin(time * 0.5));
-      duck.rotation.y = -time * 0.5 - Math.PI / 2;
-    });
-
-    // Clouds drifting around and below the island
-    const white = lambert(0xffffff, { emissive: 0x9fb8cc });
-    const clouds = group();
-    for (let i = 0; i < 26; i++) {
-      const [x, z] = spot(radius + 3, radius + 40);
-      const cloud = group(x, between(-22, 3), z, clouds);
-      for (let b = 0; b < 5; b++) {
-        ball(white, between(0.9, 2), b * 1.3 - 2.6, between(-0.3, 0.5), between(-0.6, 0.6), cloud);
-      }
-    }
-    animate(dt => { clouds.rotation.y += dt * 0.025; });
-
-    // Balloons
-    const string = new THREE.CylinderGeometry(0.015, 0.015, 1.6, 4);
-    for (let i = 0; i < 9; i++) {
-      const [x, z] = spot(half + 6, radius + 6);
-      const balloon = group(x, between(4, 11), z);
-      const color = pick([0xff4d6d, 0x4dabf7, 0xffd43b, 0x9775fa]);
-      ball(lambert(color, { emissive: color, emissiveIntensity: 0.25 }), 0.65, 0, 0, 0, balloon).scale.y = 0.8;
-      mesh(string, basic(0x555555), 0, -1.5, 0, balloon);
-      const base = balloon.position.y, phase = random() * 7;
-      animate(() => { balloon.position.y = base + Math.sin(time + phase) * 0.6; });
-      tall.push(balloon);
-    }
-
-    // Butterflies
-    const wing = new THREE.CircleGeometry(0.2, 10);
-    wing.translate(0.2, 0, 0);
-    wing.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 7; i++) {
-      const color = basic(pick([0xff7ad1, 0xffa31a, 0x7a5cff]), { side: THREE.DoubleSide });
-      const fly = group();
-      const left = mesh(wing, color, 0, 0, 0, fly), right = mesh(wing, color, 0, 0, 0, fly);
-      right.scale.x = -1;
-      const r = between(half + 1.5, half + 6), phase = random() * 7, speed = between(0.2, 0.5);
-      animate(() => {
-        const a = time * speed + phase;
-        fly.position.set(Math.cos(a) * r, 1.4 + Math.sin(a * 5) * 0.4, Math.sin(a) * r);
-        fly.rotation.y = -a;
-        left.rotation.z = Math.sin(time * 14 + phase) * 1.1;
-        right.rotation.z = -left.rotation.z;
-      });
-    }
-
-    // Rainbow in the distance
-    [0xff4d4d, 0xff9f1c, 0xffe14d, 0x51cf66, 0x339af0, 0x845ef7].forEach((color, i) => {
-      mesh(new THREE.TorusGeometry(46 - i * 1.5, 0.75, 6, 80, Math.PI),
-        basic(color, { transparent: true, opacity: 0.8 }), 0, -14, -58);
-    });
-    glowSprite(0xfff2a8, 34, 55, 45, -90);
-  }
+  const cartoon = half => buildCartoon(half, { root, random, between, pick, animate, tall, mesh, group, spot, glowSprite, sky });
 
   // ---------- Neon: a glowing arcade world ----------
 
@@ -631,6 +520,7 @@ const Scenery = (() => {
 
   function dispose() {
     root.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
       if (o.geometry && !o.isSprite && o.geometry !== sphere && o.geometry !== rock) o.geometry.dispose();
       if (o.material) {
         if (o.material.map && o.material.map !== glowMap) o.material.map.dispose();

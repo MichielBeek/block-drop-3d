@@ -2,79 +2,118 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Block Drop 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header id="topbar">
-    <div class="info">
-      <div class="stat">Lines <strong id="lines">0</strong></div>
-      <label class="stat">Speed
+  <main id="stage"></main>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+
+  <!-- Game information, floating over the game -->
+  <header id="hud">
+    <div class="hud-left">
+      <div class="card stat-card">
+        <span class="label">Lines</span>
+        <strong id="lines">0</strong>
+      </div>
+      <div id="next-card" class="card next-card empty">
+        <span class="label">Next</span>
+        <canvas id="next-canvas"></canvas>
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <div id="score-card" class="card score-card">
+        <span class="label">Score</span>
+        <strong id="score">0</strong>
+      </div>
+      <div id="combo" class="hidden">
+        <span id="combo-text"></span>
+        <div class="track"><div id="combo-bar"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="buttons">
+        <button id="sound-button" class="round" type="button" title="Sound on/off (M)" aria-label="Sound on or off">
+          <svg class="on" viewBox="0 0 24 24"><path d="M3.5 9.5h4l5-4v13l-5-4h-4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg class="off" viewBox="0 0 24 24"><path d="M3.5 9.5h4l5-4v13l-5-4h-4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <button id="view-button" class="round" type="button" title="Reset the camera" aria-label="Reset the camera">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4.5H9"/></svg>
+        </button>
+        <button id="settings-button" class="round" type="button" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="9.5" cy="17" r="2.4"/></svg>
+        </button>
+      </div>
+      <label class="card speed-card">
+        <span class="label">Speed <b id="speed-value">3</b></span>
         <input id="speed" type="range" min="1" max="10" value="3">
-        <strong id="speed-value">3</strong>
       </label>
-    </div>
-    <div class="marquee">
-      <span>SCORE</span>
-      <canvas id="score-board" role="img" aria-label="Score 0"></canvas>
-    </div>
-    <div class="tools">
-      <button id="sound-button" type="button" title="Sound on/off (M)">&#128266;</button>
-      <button id="view-button" type="button" title="Reset the camera">&#8634; View</button>
-      <button id="settings-button" type="button" title="Settings">&#9881; Settings</button>
     </div>
   </header>
 
-  <main id="stage"></main>
-
-  <div id="combo" class="hidden">
-    <span id="combo-text"></span>
-    <div class="track"><div id="combo-bar"></div></div>
-  </div>
-
   <div id="start" class="overlay">
     <div class="panel">
-      <h1>Block Drop 3D</h1>
-      <p>Fill a straight line, left to right or front to back, to clear it.</p>
-      <ul>
-        <li><b>Point with the mouse</b> to move the block</li>
-        <li><b>Right-click</b> to step through every position</li>
-        <li><b>Hold right and flick</b> to tip it that way, <b>scroll</b> to spin</li>
-        <li><b>Hold left and drag</b> to turn the camera</li>
-        <li><b>Hold Space</b> to fall faster and faster, let go to fine-tune</li>
-        <li><b>Arrow keys</b> also move</li>
-        <li><b>M</b> turns sound on or off</li>
-      </ul>
-      <button id="play-button" type="button">Play</button>
+      <h1 class="title">Block Drop <span class="badge">3D</span></h1>
+      <p class="tagline">Fill a straight line, left to right or front to back, to clear it.</p>
+      <div class="controls">
+        <div><kbd>Mouse</kbd><span>Move the block</span></div>
+        <div><kbd>Right-click</kbd><span>Next position</span></div>
+        <div><kbd>Right + flick</kbd><span>Tip it that way</span></div>
+        <div><kbd>Scroll</kbd><span>Spin it flat</span></div>
+        <div><kbd>Left + drag</kbd><span>Turn the camera</span></div>
+        <div><kbd>Hold Space</kbd><span>Fall faster</span></div>
+        <div><kbd>Arrows</kbd><span>Move</span></div>
+        <div><kbd>M</kbd><span>Sound on or off</span></div>
+      </div>
+      <button id="play-button" class="big-button" type="button">PLAY</button>
     </div>
   </div>
 
   <div id="gameover" class="overlay hidden">
     <div class="panel">
-      <h1>Game over</h1>
-      <p>Score: <strong id="final-score">0</strong></p>
-      <button id="again-button" type="button">Play again</button>
+      <h1 class="title">Game Over</h1>
+      <div id="stars" class="stars">
+        <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
+      </div>
+      <span class="label">Score</span>
+      <div id="final-score" class="final">0</div>
+      <div id="new-best" class="new-best hidden">NEW BEST!</div>
+      <div class="result-row">
+        <div><span class="label">Best</span><strong id="best-score">0</strong></div>
+        <div><span class="label">Lines</span><strong id="final-lines">0</strong></div>
+      </div>
+      <button id="again-button" class="big-button" type="button">PLAY AGAIN</button>
     </div>
   </div>
 
   <div id="settings" class="overlay hidden">
     <div class="panel">
-      <h2>Settings</h2>
-      <label>Theme
-        <select id="theme-select"></select>
-      </label>
-      <label>Grid size
-        <select id="size-select">
-          <option value="4">4 x 4</option>
-          <option value="5" selected>5 x 5</option>
-          <option value="6">6 x 6</option>
-          <option value="8">8 x 8</option>
-          <option value="10">10 x 10</option>
-        </select>
-      </label>
+      <h2 class="title small">Settings</h2>
+      <span class="label section">Theme</span>
+      <div id="theme-cards" class="theme-grid"></div>
+      <span class="label section">Grid size</span>
+      <div id="size-chips" class="chips"></div>
       <p class="hint">Changing the grid size starts a new game.</p>
-      <button id="close-button" type="button">Back to game</button>
+      <button id="close-button" class="big-button" type="button">BACK TO GAME</button>
+
+      <!-- The game reads these; the cards and chips above set them. -->
+      <select id="theme-select" class="visually-hidden" tabindex="-1" aria-hidden="true"></select>
+      <select id="size-select" class="visually-hidden" tabindex="-1" aria-hidden="true">
+        <option value="4">4 x 4</option>
+        <option value="5" selected>5 x 5</option>
+        <option value="6">6 x 6</option>
+        <option value="8">8 x 8</option>
+        <option value="10">10 x 10</option>
+      </select>
     </div>
   </div>
 
@@ -88,11 +127,14 @@
   <script src="themes.js"></script>
   <script src="jelly.js"></script>
   <script src="blocks.js"></script>
+  <script src="cartoon.js"></script>
   <script src="scenery.js"></script>
   <script src="view.js"></script>
   <script src="effects.js"></script>
   <script src="audio.js"></script>
   <script src="scoreboard.js"></script>
+  <script src="preview.js"></script>
   <script src="game.js"></script>
+  <script src="ui.js"></script>
 </body>
 </html>
