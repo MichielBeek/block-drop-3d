@@ -9,7 +9,7 @@ html, body {
   overflow: hidden;
   background: var(--page);
   color: var(--ink);
-  font-family: 'Fredoka', 'Segoe UI', sans-serif;
+  font-family: 'Outfit', 'Segoe UI', sans-serif;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -66,7 +66,7 @@ html, body {
 
 /* Big numbers: chunky, with a gradient and a dark outline */
 #score, .final, .title {
-  font-family: 'Lilita One', 'Fredoka', sans-serif;
+  font-family: 'Bungee', 'Outfit', sans-serif;
   font-weight: 400;
   color: transparent;
   background-image: linear-gradient(180deg, var(--scoreTop) 18%, var(--scoreBottom) 88%);
@@ -100,7 +100,7 @@ html, body {
 
 .big-button {
   margin-top: 6px;
-  font: 30px/1 'Lilita One', sans-serif;
+  font: 30px/1 'Bungee', sans-serif;
   letter-spacing: 0.05em;
   color: #fff;
   padding: 14px 50px 16px;
@@ -147,7 +147,11 @@ html, body {
   flex-direction: column;
   align-items: center;
 }
-.stat-card strong { font: 36px/1.05 'Lilita One', sans-serif; color: var(--ink); }
+.stat-card strong { font: 30px/1.15 'Bungee', sans-serif; color: var(--ink); }
+.stat-row { display: flex; gap: 10px; align-items: stretch; }
+.level-card .time { font: 15px/1.2 'Bungee', sans-serif; color: var(--ink); opacity: 0.7; font-variant-numeric: tabular-nums; }
+.level-card .track { width: 100%; height: 6px; margin-top: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.15); overflow: hidden; }
+#level-bar { height: 100%; width: 0; border-radius: 999px; background: var(--accent); }
 
 .next-card {
   width: 122px;
@@ -168,7 +172,7 @@ html, body {
   flex-direction: column;
   align-items: center;
 }
-#score { font-size: 60px; line-height: 1; font-variant-numeric: tabular-nums; }
+#score { font-size: 50px; line-height: 1; font-variant-numeric: tabular-nums; }
 .score-card.bump { animation: score-bump 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes score-bump { 35% { transform: scale(1.1) rotate(-1.5deg); } }
 
@@ -185,7 +189,7 @@ strong.bump { display: inline-block; animation: bump 0.4s cubic-bezier(0.3, 1.8,
 }
 .speed-card .label { display: flex; justify-content: space-between; align-items: center; }
 .speed-card b {
-  font: 17px/1 'Lilita One', sans-serif;
+  font: 17px/1 'Bungee', sans-serif;
   letter-spacing: 0;
   color: #fff;
   background: var(--accent);
@@ -233,7 +237,7 @@ input[type=range]::-moz-range-thumb {
   border: 3px solid #fff;
   box-shadow: 0 4px 0 #b64a00, 0 0 28px rgba(255, 170, 40, 0.75);
   color: #7a2e00;
-  font: 17px/1 'Lilita One', sans-serif;
+  font: 17px/1 'Bungee', sans-serif;
   letter-spacing: 0.04em;
   white-space: pre;
   animation: combo-in 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
@@ -249,7 +253,7 @@ input[type=range]::-moz-range-thumb {
   pointer-events: none;
   white-space: nowrap;
   transform: translate(-50%, -50%);
-  font-family: 'Lilita One', sans-serif;
+  font-family: 'Bungee', sans-serif;
   color: transparent;
   -webkit-background-clip: text;
   background-clip: text;
@@ -273,7 +277,7 @@ input[type=range]::-moz-range-thumb {
 #stage .banner {
   left: 50%;
   top: 32%;
-  font-size: 80px;
+  font-size: 64px;
   background-image: linear-gradient(180deg, #ffffff 10%, #8af3ff 45%, #3c8dff 92%);
   filter: drop-shadow(3px 0 0 #1b2a80) drop-shadow(-3px 0 0 #1b2a80) drop-shadow(0 3px 0 #1b2a80)
           drop-shadow(0 -3px 0 #1b2a80) drop-shadow(0 7px 0 #1b2a80) drop-shadow(0 12px 16px rgba(0, 0, 0, 0.35));
@@ -281,10 +285,17 @@ input[type=range]::-moz-range-thumb {
 }
 #stage .combo-banner {
   top: 46%;
-  font-size: 66px;
+  font-size: 54px;
   background-image: linear-gradient(180deg, #ffffff 10%, #ffe14d 45%, #ff6a1f 92%);
   filter: drop-shadow(3px 0 0 #8a1c00) drop-shadow(-3px 0 0 #8a1c00) drop-shadow(0 3px 0 #8a1c00)
           drop-shadow(0 -3px 0 #8a1c00) drop-shadow(0 7px 0 #8a1c00) drop-shadow(0 12px 16px rgba(0, 0, 0, 0.35));
+}
+#stage .level-banner {
+  top: 24%;
+  font-size: 56px;
+  background-image: linear-gradient(180deg, #ffffff 10%, #b6ff8a 45%, #18b85a 92%);
+  filter: drop-shadow(3px 0 0 #0b4a2a) drop-shadow(-3px 0 0 #0b4a2a) drop-shadow(0 3px 0 #0b4a2a)
+          drop-shadow(0 -3px 0 #0b4a2a) drop-shadow(0 7px 0 #0b4a2a) drop-shadow(0 12px 16px rgba(0, 0, 0, 0.35));
 }
 @keyframes banner {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-14deg); }
@@ -323,8 +334,8 @@ input[type=range]::-moz-range-thumb {
 }
 @keyframes rise { from { opacity: 0; transform: translateY(40px) scale(0.9); } }
 
-.title { margin: 0 0 6px; font-size: 64px; line-height: 1.1; }
-.title.small { font-size: 46px; margin-bottom: 14px; }
+.title { margin: 0 0 6px; font-size: 52px; line-height: 1.1; }
+.title.small { font-size: 38px; margin-bottom: 14px; }
 .badge {
   display: inline-block;
   margin-left: 6px;
@@ -351,7 +362,7 @@ kbd {
   min-width: 104px;
   padding: 5px 10px;
   text-align: center;
-  font: 600 13px 'Fredoka', sans-serif;
+  font: 600 13px 'Outfit', sans-serif;
   color: var(--ink);
   background: var(--panelTop);
   border: 2px solid var(--rim);
@@ -365,7 +376,7 @@ kbd {
 .theme-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .theme-card {
   padding: 0 0 9px;
-  font: 600 15px 'Fredoka', sans-serif;
+  font: 600 15px 'Outfit', sans-serif;
   color: var(--ink);
   background: var(--panelTop);
   border: 3px solid var(--rim);
@@ -375,14 +386,16 @@ kbd {
   cursor: pointer;
   transition: transform 0.15s;
 }
-.theme-card .swatch { display: block; height: 66px; margin-bottom: 7px; }
+.theme-card .swatch { display: block; height: 80px; margin-bottom: 7px; overflow: hidden; }
+.theme-card .swatch img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.25s; }
+.theme-card:hover .swatch img { transform: scale(1.07); }
 .theme-card:hover { transform: translateY(-3px); }
 .theme-card.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 6px 0 var(--shadow); transform: translateY(-3px); }
 
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
 .chip {
   padding: 8px 17px;
-  font: 600 16px 'Fredoka', sans-serif;
+  font: 600 16px 'Outfit', sans-serif;
   color: var(--ink);
   background: var(--panelTop);
   border: 3px solid var(--rim);
@@ -403,12 +416,12 @@ kbd {
 }
 @keyframes star-in { from { transform: scale(0) rotate(-120deg); } }
 
-.final { font-size: 72px; line-height: 1.05; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.final { font-size: 58px; line-height: 1.05; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
 .new-best {
   display: inline-block;
   margin-bottom: 10px;
   padding: 5px 16px 7px;
-  font: 20px/1 'Lilita One', sans-serif;
+  font: 20px/1 'Bungee', sans-serif;
   color: #fff;
   background: linear-gradient(180deg, #ff7ad9, #c22dff);
   border: 3px solid #fff;
@@ -418,7 +431,7 @@ kbd {
 }
 .result-row { display: flex; justify-content: center; gap: 40px; margin: 6px 0 20px; }
 .result-row div { display: flex; flex-direction: column; }
-.result-row strong { font: 30px/1.1 'Lilita One', sans-serif; color: var(--ink); }
+.result-row strong { font: 30px/1.1 'Bungee', sans-serif; color: var(--ink); }
 
 /* ---------- Small screens (phones) ---------- */
 
@@ -426,9 +439,9 @@ kbd {
   #hud { gap: 6px; padding: 8px; }
   .hud-left, .hud-right, .hud-center { gap: 8px; }
   .score-card { min-width: 150px; padding: 4px 16px 8px; }
-  #score { font-size: 38px; }
+  #score { font-size: 32px; }
   .stat-card { min-width: 70px; padding: 5px 10px 7px; }
-  .stat-card strong { font-size: 26px; }
+  .stat-card strong { font-size: 22px; }
   .next-card { width: 86px; }
   .next-card canvas { width: 72px; height: 64px; }
   .round { width: 40px; height: 40px; }
@@ -438,10 +451,13 @@ kbd {
   .label { font-size: 10px; }
   #combo .track { width: 110px; }
   #combo { font-size: 13px; padding: 5px 12px 7px; }
-  .title { font-size: 46px; }
+  .title { font-size: 36px; }
   .controls { grid-template-columns: 1fr; }
   .theme-grid { grid-template-columns: repeat(2, 1fr); }
   #stage .popup { font-size: 34px; }
-  #stage .banner { font-size: 54px; }
-  #stage .combo-banner { font-size: 44px; }
+  #stage .banner { font-size: 42px; }
+  #stage .combo-banner { font-size: 36px; }
+  #stage .level-banner { font-size: 38px; }
+  .stat-row { gap: 6px; }
+  .level-card .time { font-size: 12px; }
 }

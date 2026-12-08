@@ -234,6 +234,14 @@ const FX = (() => {
       }
     },
 
+    // A big banner and a ring of sparks when the level goes up.
+    levelUp(level) {
+      popup(`LEVEL ${level}!`, null, 'banner level-banner');
+      const middle = new THREE.Vector3(0, 0.2, 0);
+      shockwave(middle, 0x9fe8ff, size * 0.9);
+      shake = Math.max(shake, 0.4);
+    },
+
     reset() {
       items.forEach(({ object }) => {
         group.remove(object);

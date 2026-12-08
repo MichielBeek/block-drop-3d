@@ -6,7 +6,7 @@
   <title>Block Drop 3D</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Bungee&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,9 +17,17 @@
   <!-- Game information, floating over the game -->
   <header id="hud">
     <div class="hud-left">
-      <div class="card stat-card">
-        <span class="label">Lines</span>
-        <strong id="lines">0</strong>
+      <div class="stat-row">
+        <div class="card stat-card">
+          <span class="label">Lines</span>
+          <strong id="lines">0</strong>
+        </div>
+        <div class="card stat-card level-card">
+          <span class="label">Level</span>
+          <strong id="level">1</strong>
+          <span id="time" class="time">0:00</span>
+          <div class="track"><div id="level-bar"></div></div>
+        </div>
       </div>
       <div id="next-card" class="card next-card empty">
         <span class="label">Next</span>
@@ -52,8 +60,8 @@
         </button>
       </div>
       <label class="card speed-card">
-        <span class="label">Speed <b id="speed-value">3</b></span>
-        <input id="speed" type="range" min="1" max="10" value="3">
+        <span class="label">Difficulty <b id="difficulty-value">3</b></span>
+        <input id="difficulty" type="range" min="1" max="10" value="3">
       </label>
     </div>
   </header>
@@ -61,7 +69,7 @@
   <div id="start" class="overlay">
     <div class="panel">
       <h1 class="title">Block Drop <span class="badge">3D</span></h1>
-      <p class="tagline">Fill a straight line, left to right or front to back, to clear it.</p>
+      <p class="tagline">Fill a straight line, left to right or front to back, to clear it.<br>Every 10 lines the level goes up: faster blocks, more points.</p>
       <div class="controls">
         <div><kbd>Mouse</kbd><span>Move the block</span></div>
         <div><kbd>Right-click</kbd><span>Next position</span></div>
@@ -91,6 +99,8 @@
       <div class="result-row">
         <div><span class="label">Best</span><strong id="best-score">0</strong></div>
         <div><span class="label">Lines</span><strong id="final-lines">0</strong></div>
+        <div><span class="label">Level</span><strong id="final-level">1</strong></div>
+        <div><span class="label">Time</span><strong id="final-time">0:00</strong></div>
       </div>
       <button id="again-button" class="big-button" type="button">PLAY AGAIN</button>
     </div>

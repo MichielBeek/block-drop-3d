@@ -407,7 +407,7 @@ function buildForest(half, base) {
   // ---------- Grass, ferns and flowers ----------
 
   const blades = [];
-  for (let i = 0; i < 32000; i++) {
+  for (let i = 0; i < 32000 * QUALITY.detail; i++) {
     const r = half + 2.2 + Math.pow(random(), 1.4) * (C + 6 - half);
     const a = random() * Math.PI * 2;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -561,6 +561,70 @@ function buildForest(half, base) {
     fireLight.intensity = 1.4 + Math.sin(t * 13) * 0.15 + Math.sin(t * 23.7) * 0.12 + Math.sin(t * 5.3) * 0.1;
     embers.material.color.setHSL(0.04, 1, 0.45 + Math.sin(t * 7) * 0.05);
   });
+
+  // ---------- Small things on the forest floor ----------
+
+  // Is this spot outside the pit (with a little gap) and on dry land?
+  const clearOfPit = (x, z, gap = 0.5) => Math.max(Math.abs(x), Math.abs(z)) > half + gap &&
+    Math.hypot(x - pond[0], z - pond[1]) > pondR + 0.6;
+
+  // pine cones lying around under the trees
+  const cone = new THREE.ConeGeometry(0.07, 0.2, 7, 3);
+  const cp = cone.attributes.position;
+  for (let i = 0; i < cp.count; i++) { // scales sticking out in rings
+    const ring = Math.abs(Math.sin(cp.getY(i) * 70));
+    cp.setX(i, cp.getX(i) * (1 + ring * 0.35));
+    cp.setZ(i, cp.getZ(i) * (1 + ring * 0.35));
+  }
+  cone.computeVertexNormals();
+  scatter(cone, pbr(0x6a4428, { roughness: 0.95 }), 70, d => {
+    let x, z;
+    do { [x, z] = spot(half + 1.2, C + 8); } while (!clearOfPit(x, z));
+    d.position.set(x, height(x, z) + 0.05, z);
+    d.rotation.set(Math.PI / 2 + between(-0.3, 0.3), random() * 6, between(-0.3, 0.3));
+    d.scale.setScalar(between(0.8, 1.3));
+    return pick([0xffffff, 0xd8c0a0, 0xb89870]);
+  }, { shadow: true });
+
+  // little clusters of mushrooms: a stem and a cap, a few together
+  const stemShape = new THREE.CylinderGeometry(0.018, 0.026, 0.12, 6);
+  stemShape.translate(0, 0.06, 0);
+  const capShape = new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  capShape.scale(1, 0.7, 1);
+  capShape.translate(0, 0.115, 0);
+  const shroomSpots = [];
+  for (let i = 0; i < 18; i++) {
+    let x, z;
+    do { [x, z] = spot(half + 1.5, C + 6); } while (!clearOfPit(x, z, 1));
+    const capColor = pick([0xc8582a, 0xd8a050, 0xf0e0c0, 0xa04020]);
+    for (let j = 0; j < 3 + Math.floor(random() * 4); j++) {
+      const mx = x + between(-0.25, 0.25), mz = z + between(-0.25, 0.25);
+      shroomSpots.push([mx, height(mx, mz), mz, between(0.6, 1.4), capColor]);
+    }
+  }
+  scatter(stemShape, pbr(0xeee4d0, { roughness: 0.8 }), shroomSpots.length, (d, i) => {
+    const [x, y, z, size] = shroomSpots[i];
+    d.position.set(x, y, z);
+    d.rotation.set(between(-0.15, 0.15), 0, between(-0.15, 0.15));
+    d.scale.setScalar(size);
+  });
+  scatter(capShape, pbr(0xffffff, { roughness: 0.45, env: 0.8 }), shroomSpots.length, (d, i) => {
+    const [x, y, z, size, color] = shroomSpots[i];
+    d.position.set(x, y, z);
+    d.rotation.set(between(-0.15, 0.15), 0, between(-0.15, 0.15));
+    d.scale.setScalar(size);
+    return color;
+  }, { shadow: true });
+
+  // pebbles along the edge of the pit
+  scatter(lumpy(0.06, 0.4, 1, 0.6), pbr(0x8a8478, { roughness: 0.85 }), 90, d => {
+    const side = Math.floor(random() * 4), t = between(-half - 0.6, half + 0.6), out = half + between(0.15, 0.7);
+    const [x, z] = side === 0 ? [t, out] : side === 1 ? [t, -out] : side === 2 ? [out, t] : [-out, t];
+    d.position.set(x, height(x, z) + 0.02, z);
+    d.rotation.set(random() * 3, random() * 3, random() * 3);
+    d.scale.setScalar(between(0.5, 1.6));
+    return pick([0xffffff, 0xc8c0b0, 0xa09a90, 0xd8d0c0]);
+  }, { shadow: true });
 
   // ---------- Light and air ----------
 

@@ -205,6 +205,15 @@ const Sound = (() => {
       noise({ length: 0.5, volume: 0.12, freq: 500, to: 7000, filter: 'bandpass' });
     },
 
+    // A rising fanfare when the level goes up.
+    levelUp() {
+      if (!ready()) return;
+      [0, 2, 4, 7, 9, 12].forEach((n, i) => tone({
+        freq: scaleNote(n + 3), length: 0.3, volume: 0.16, at: audio.currentTime + i * 0.07,
+      }));
+      noise({ length: 0.7, volume: 0.1, freq: 400, to: 6000, filter: 'bandpass', attack: 0.2 });
+    },
+
     thunder() {
       if (!ready()) return;
       noise({ length: 2.2, volume: 0.35, freq: 600, to: 60, attack: 0.05 });

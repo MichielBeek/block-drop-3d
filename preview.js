@@ -24,20 +24,37 @@ const Preview = (() => {
   let spin = 0;
   let last = performance.now();
 
+  // Sky reflections live in the big renderer and can't be shared with this little one,
+  // so the preview gets copies of the materials without them.
+  const copies = new Map();
+  function own(material) {
+    if (!material.envMap) return material;
+    if (!copies.has(material)) {
+      const copy = material.clone();
+      copy.envMap = null;
+      copies.set(material, copy);
+    }
+    return copies.get(material);
+  }
+
   function build() {
     holder.clear();
+    if (builtFor !== materials) {
+      copies.forEach(m => m.dispose());
+      copies.clear();
+    }
     builtFor = materials;
     builtType = type;
     if (type === null || !materials) return;
     const cells = PIECES[type].cells;
     const middle = [0, 1, 2].map(i => (extent(cells, i) - 1) / 2);
     for (const [x, y, z] of cells) {
-      const cube = new THREE.Mesh(materials.look.geometry, materials.solid[type]);
+      const cube = new THREE.Mesh(materials.look.geometry, own(materials.solid[type][0]));
       cube.position.set(x - middle[0], z - middle[2], -(y - middle[1])); // game z is up
       if (materials.edge) cube.add(new THREE.LineSegments(edgeGeometry, materials.edge));
       if (materials.outline) {
         const outline = new THREE.Mesh(materials.look.geometry, materials.outline);
-        outline.scale.setScalar(materials.look.jelly ? 1.045 : 1.06);
+        outline.scale.setScalar(materials.look.outlineScale || (materials.look.jelly ? 1.045 : 1.06));
         cube.add(outline);
       }
       holder.add(cube);

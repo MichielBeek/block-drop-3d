@@ -4,7 +4,12 @@
 const HEIGHT = 12; // layers in the pit
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Sharpness: on a computer the picture is drawn at up to twice the screen's pixels
+// (sharper edges and textures). If that makes the game slow, it steps back by itself.
+const SHARPEST = LIGHT_MODE ? Math.min(window.devicePixelRatio, QUALITY.pixelRatio) : Math.max(window.devicePixelRatio, QUALITY.pixelRatio);
+const SOFTEST = Math.min(window.devicePixelRatio, 1);
+let sharpness = SHARPEST;
+renderer.setPixelRatio(sharpness);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.appendChild(renderer.domElement);
@@ -15,7 +20,7 @@ const ambientLight = new THREE.AmbientLight();
 const sunLight = new THREE.DirectionalLight();
 sunLight.position.set(4, 20, 7);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffffff, 0); // sky light from above, bounce light from below
 sunLight.shadow.bias = -0.002;
 const pitGroup = new THREE.Group();
@@ -40,23 +45,26 @@ function toWorld(x, y, z) {
 
 function buildMaterials(key) {
   if (materials) {
-    const { map, emissiveMap } = materials.solid[0]; // the block pictures
-    [map, emissiveMap, materials.tile.map].forEach(t => t && t.dispose());
-    [...materials.solid, ...materials.falling, ...materials.ghost,
+    const pictures = new Set(); // the block pictures
+    materials.solid.flat().forEach(m => [m.map, m.emissiveMap, m.bumpMap].forEach(t => t && pictures.add(t)));
+    [...pictures, materials.tile.map].forEach(t => t && t.dispose());
+    [...materials.solid.flat(), ...materials.falling.flat(), ...materials.ghost,
      materials.edge, materials.ghostEdge, materials.outline, materials.tile].forEach(m => m && m.dispose());
     materials.look.geometry.dispose();
   }
   const look = BlockLooks.create(key);
-  const falling = color => {
-    const m = look.material(color);
+  const falling = (color, v) => {
+    const m = look.material(color, v);
     m.transparent = true;
     m.opacity = 0.92; // a little see-through, so you can see under it
     return m;
   };
+  // Every block color comes in a few versions (just one in most themes).
+  const versions = make => theme.blocks.map(c => Array.from({ length: look.variants || 1 }, (_, v) => make(c, v)));
   materials = {
     look,
-    solid: theme.blocks.map(c => look.material(c)),
-    falling: theme.blocks.map(falling),
+    solid: versions((c, v) => look.material(c, v)),
+    falling: versions(falling),
     // The landing marker has one color per theme, whatever the block's color.
     ghost: theme.blocks.map(() => new THREE.MeshBasicMaterial({
       color: theme.marker.fill, transparent: true, opacity: 0.35, depthWrite: false,
@@ -84,11 +92,16 @@ const tileTexture = () => BlockLooks.paint((g, s) => {
 }, 64);
 
 // kind is 'solid' (landed), 'falling' or 'ghost'.
-function addCube(group, position, type, kind) {
+// look (0 to 1) picks this cube's version of the picture, and how it is turned.
+function addCube(group, position, type, kind, look = 0) {
   const ghost = kind === 'ghost';
+  const versions = ghost ? null : materials[kind][type];
+  const pick = Math.floor(look * 16);
   const cube = new THREE.Mesh(
-    ghost ? cubeGeometry : materials.look.geometry, materials[kind][type]);
+    ghost ? cubeGeometry : materials.look.geometry,
+    ghost ? materials.ghost[type] : versions[pick % versions.length]);
   cube.position.copy(position);
+  if (!ghost && materials.look.turnable) cube.rotation.y = (pick >> 2) * Math.PI / 2;
   if (ghost) {
     cube.add(new THREE.LineSegments(edgeGeometry, materials.ghostEdge));
   } else {
@@ -97,7 +110,7 @@ function addCube(group, position, type, kind) {
     if (materials.edge) cube.add(new THREE.LineSegments(edgeGeometry, materials.edge));
     if (materials.outline) {
       const outline = new THREE.Mesh(materials.look.geometry, materials.outline);
-      outline.scale.setScalar(materials.look.jelly ? 1.045 : 1.06);
+      outline.scale.setScalar(materials.look.outlineScale || (materials.look.jelly ? 1.045 : 1.06));
       cube.add(outline);
     }
   }
@@ -173,7 +186,7 @@ function drawStack({ fall, landed } = {}) {
   layers.forEach((layer, z) => layer.forEach((row, y) => row.forEach((type, x) => {
     if (type === null) return;
     const home = toWorld(x, y, z);
-    const cube = addCube(stackGroup, home, type, 'solid');
+    const cube = addCube(stackGroup, home, type, 'solid', grain[z][y][x]);
     cube.userData.homeY = home.y;
     if (fall && fall[z][y][x]) {
       cube.userData.above = fall[z][y][x];
@@ -277,9 +290,9 @@ function drawPiece() {
   let ghostZ = piece.z;
   while (fits(piece.cells, piece.x, piece.y, ghostZ - 1)) ghostZ--;
   const falling = new Set(piece.cells.map(([x, y, z]) => `${x},${y},${z + piece.z}`));
-  for (const [cx, cy, cz] of piece.cells) {
+  piece.cells.forEach(([cx, cy, cz], i) => {
     const x = piece.x + cx, y = piece.y + cy;
-    addCube(pieceGroup, toWorld(x, y, piece.z + cz).sub(center), piece.type, 'falling');
+    addCube(pieceGroup, toWorld(x, y, piece.z + cz).sub(center), piece.type, 'falling', piece.looks[i]);
     if (!falling.has(`${cx},${cy},${cz + ghostZ}`)) {
       addCube(ghostGroup, toWorld(x, y, ghostZ + cz), piece.type, 'ghost');
     }
@@ -290,7 +303,7 @@ function drawPiece() {
       tile.position.y -= 0.48;
       ghostGroup.add(tile);
     }
-  }
+  });
 }
 
 // Places the falling block, with its wobble in a jelly theme.
@@ -344,7 +357,7 @@ function updateView(dt) {
     const glow = materials.look.pulse;
     if (glow) {
       const strength = glow.base + glow.swing * Math.sin(clock * glow.rate);
-      materials.solid.forEach(m => { m.emissiveIntensity = strength; });
+      materials.solid.flat().forEach(m => { m.emissiveIntensity = strength; });
     }
   }
   for (const cube of stackGroup.children) {
@@ -385,6 +398,23 @@ if (THREE.UnrealBloomPass) {
 function renderFrame() {
   if (composer && theme.bloom) composer.render();
   else renderer.render(scene, camera);
+}
+
+// Watches how long frames take. Slower than about 50 frames a second for two
+// seconds in a row: draw with fewer pixels (but never fewer than the screen has).
+let slowFor = 0;
+function keepSmooth(dt) {
+  slowFor = dt > 1 / 50 ? slowFor + dt : Math.max(0, slowFor - dt * 0.5);
+  if (slowFor > 2 && sharpness > SOFTEST) {
+    setSharpness(Math.max(SOFTEST, sharpness - 0.25));
+    slowFor = 0;
+  }
+}
+function setSharpness(value) {
+  sharpness = value;
+  renderer.setPixelRatio(value);
+  if (composer) composer.setPixelRatio(value);
+  placeCamera();
 }
 
 // ---------- Camera ----------
@@ -505,6 +535,8 @@ function pointedSquare(event) {
 
 function applyTheme(key) {
   theme = THEMES[key];
+  if (sharpness !== SHARPEST) setSharpness(SHARPEST); // every world gets a fresh try at full sharpness
+  slowFor = -1; // building a world takes a moment; don't count that as slow
   const root = document.documentElement.style;
   Object.entries(theme.ui).forEach(([name, value]) => root.setProperty(`--${name}`, value));
   document.body.dataset.theme = key;

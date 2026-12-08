@@ -808,5 +808,31 @@ function buildCartoon(half, base) {
     motes.position.y = Math.sin(k.now() * 0.5) * 0.3;
   });
 
+  // flower petals drifting on the breeze, twirling as they fall
+  const petalShape = new THREE.CircleGeometry(0.07, 8);
+  petalShape.scale(1, 0.6, 1);
+  const petals = [];
+  for (let i = 0; i < 60; i++) {
+    const [x, z] = spot(half + 0.5, half + 16);
+    petals.push({ x, z, y: between(0, 8), phase: random() * 6, speed: between(0.35, 0.7) });
+  }
+  const petalCopies = scatter(petalShape, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+    petals.length, () => pick([0xffc0d8, 0xffffff, 0xffe08a, 0xffa8c8, 0xd8c0ff]));
+  petalCopies.receiveShadow = false;
+  const holder = new THREE.Object3D();
+  animate(dt => {
+    const t = k.now();
+    petals.forEach((p, i) => {
+      p.y -= dt * p.speed;
+      p.x += dt * 0.25; // the breeze
+      if (p.y < height(p.x, p.z)) { [p.x, p.z] = spot(half + 0.5, half + 16); p.y = between(6, 8); }
+      holder.position.set(p.x + Math.sin(t * 1.1 + p.phase) * 0.5, p.y, p.z + Math.cos(t * 0.9 + p.phase) * 0.3);
+      holder.rotation.set(t * 1.7 + p.phase, t * 1.2, t * 0.8 + p.phase);
+      holder.updateMatrix();
+      petalCopies.setMatrixAt(i, holder.matrix);
+    });
+    petalCopies.instanceMatrix.needsUpdate = true;
+  });
+
   k.finishShadows();
 }

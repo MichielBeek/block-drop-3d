@@ -1,3 +1,11 @@
+// Phones and tablets (touch screens) are weaker than computers, so they get a lighter
+// version of the worlds: fewer pixels, smaller shadows, less grass and rain.
+// Add ?light to the address to try it on a computer.
+const LIGHT_MODE = window.matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('light');
+const QUALITY = LIGHT_MODE
+  ? { pixelRatio: 1.5, shadowSize: 1024, detail: 0.45 }
+  : { pixelRatio: 2, shadowSize: 2048, detail: 1 };
+
 // Every theme has the same fields, so adding a new theme means copying one block.
 // "ui" colors the score bar and menus; the rest colors the 3D scene.
 // "blocks" lists one color per block shape, in the same order as PIECES in game.js:
@@ -65,22 +73,22 @@ const THEMES = {
     marker: { fill: 0x7fd8ff, edge: 0xc4efff },
     bloom: { strength: 0.4, radius: 0.5, threshold: 0.82 },
     fx: { dust: 0xc8a878, beam: 0xd8ff9a, shape: 'leaf', colors: [0x6fae3f, 0x9ccc4c, 0xd9a33a, 0xc4672c], scale: 0.42, life: 1.8, gravity: 4, drag: 1.8, additive: false },
-    blocks: [0xc94f3d, 0xd98b3a, 0xe0c04c, 0x7aa84b, 0x3f8f8a, 0x8a6244, 0xb7657f],
+    blocks: [0xc94f3d, 0xd98b3a, 0xe0c04c, 0x7aa84b, 0x3f8f8a, 0xa8a49c, 0xb7657f],
   },
   nightmare: {
     name: 'Nightmare',
     ui: { page: '#0b0507', panelTop: '#3d1a24', panelBottom: '#1a0910', rim: '#a3202f', ink: '#fbe6e6', inkSoft: '#c9909a', accent: '#e62b3c', accentDark: '#7d0c18', shadow: 'rgba(0,0,0,0.6)', scoreTop: '#ffe2d6', scoreBottom: '#ff3d2e', scoreEdge: '#3d0006', backdrop: 'rgba(20,0,5,0.6)', vignette: 'rgba(0,0,0,0.65)', gloss: '0.12', swatch: 'linear-gradient(160deg,#1a0910,#7d0c18 60%,#e62b3c)' },
     background: 0x0c0e16,
-    fog: { color: 0x161a26, density: 0.02 },
+    fog: { color: 0x161b28, density: 0.019 },
     floor: 0x1f0c0e,
     wall: 0x4a0d12,
     wallOpacity: 0.18,
     grid: 0x8b0f16,
     edge: 0x000000,
     glow: 0.18,
-    ambient: { color: 0x3a3e5a, strength: 0.35 },
-    hemi: { sky: 0x4a5680, ground: 0x140e10, strength: 0.4 },
-    sun: { color: 0xa8bcff, strength: 0.75 },
+    ambient: { color: 0x424a6a, strength: 0.4 },
+    hemi: { sky: 0x5a6898, ground: 0x24140f, strength: 0.48 },
+    sun: { color: 0xb0c0ff, strength: 0.8 },
     sunPosition: [-14, 13, -10],
     shadowReach: 15,
     marker: { fill: 0x2a9ae8, edge: 0x66c4ff },

@@ -105,39 +105,6 @@ function buildNeon(half, base) {
     animate(() => { ring.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(k.now() * 3.2 - i * 1.1)); });
   });
 
-  // ---------- Equalizer bars that dance ----------
-
-  const bar = new THREE.BoxGeometry(0.5, 1, 0.5, 1, 6, 1);
-  bar.translate(0, 0.5, 0);
-  const barColors = [], bp = bar.attributes.position;
-  const low = new THREE.Color(CYAN), high = new THREE.Color(PINK);
-  for (let i = 0; i < bp.count; i++) {
-    const c = low.clone().lerp(high, bp.getY(i));
-    barColors.push(c.r, c.g, c.b);
-  }
-  bar.setAttribute('color', new THREE.Float32BufferAttribute(barColors, 3));
-  const barMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
-  const bars = [];
-  const count = 44;
-  for (let i = 0; i < count; i++) {
-    const a = i / count * Math.PI * 2;
-    const r = stageR + 6.5;
-    const pillar = mesh(bar, barMaterial, Math.cos(a) * r, FLOOR, Math.sin(a) * r);
-    pillar.rotation.y = -a;
-    const reflection = mirror(pillar);
-    bars.push([pillar, reflection, i]);
-    tall.push(pillar);
-  }
-  animate(() => {
-    const t = k.now();
-    for (const [pillar, reflection, i] of bars) {
-      const h = 0.25 + 2.2 * Math.abs(Math.sin(t * 1.7 + i * 0.55) * Math.sin(t * 3.4 + i * 1.9));
-      pillar.scale.y = h;
-      reflection.scale.y = -h;
-      reflection.visible = pillar.visible;
-    }
-  });
-
   // ---------- The skyline ----------
 
   const windowPictures = [0, 1, 2].map(v => {

@@ -21,7 +21,8 @@ const UI = (() => {
     card.type = 'button';
     card.className = 'theme-card';
     card.dataset.key = key;
-    card.innerHTML = `<span class="swatch" style="background:${t.ui.swatch}"></span>${t.name}`;
+    // A small picture of the world; the color gradient shows while it loads.
+    card.innerHTML = `<span class="swatch" style="background:${t.ui.swatch}"><img src="thumbs/${key}.jpg" alt="" loading="lazy"></span>${t.name}`;
     card.addEventListener('click', () => {
       choose(themeSelect, key);
       markChosen();
@@ -64,9 +65,11 @@ const UI = (() => {
     }
     document.getElementById('best-score').textContent = format(best);
     document.getElementById('final-lines').textContent = format(cleared);
+    document.getElementById('final-level').textContent = level;
+    document.getElementById('final-time').textContent = document.getElementById('time').textContent;
     document.getElementById('new-best').classList.toggle('hidden', !isBest);
 
-    const stars = final >= 3000 ? 3 : final >= 1000 ? 2 : final > 0 ? 1 : 0;
+    const stars = final >= 10000 ? 3 : final >= 2500 ? 2 : final > 0 ? 1 : 0;
     document.querySelectorAll('#stars svg').forEach((star, i) => {
       star.classList.toggle('lit', i < stars);
       star.style.animationDelay = `${0.35 + i * 0.22}s`;

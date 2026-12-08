@@ -10,6 +10,9 @@ const MAX_LOCK_RESETS = 10; // moves that restart that time, so you can't stall 
 const LINE_POINTS = [0, 100, 300, 600]; // 0, 1, 2, 3-or-more lines at once
 const COMBO_SECONDS = 3;  // clear again within this time to keep a combo going
 const MAX_COMBO = 8;        // highest score multiplier
+const LEVEL_LINES = 10;     // one level up every 10 lines cleared
+const LEVEL_SPEEDUP = 0.87; // each level the blocks need this much of the time per step
+const FASTEST_STEP = 0.07;  // never faster than this many seconds per step
 
 const PIECES = [
   { name: 'Dot',    cells: [[0, 0, 0]] },
@@ -25,6 +28,7 @@ const PIECES = [
 
 let size = 5;           // width and depth of the pit
 let layers = [];        // layers[z][y][x] = piece number, or null when empty
+let grain = [];         // grain[z][y][x] = that cube's look (0 to 1), so the crates differ
 let piece = null;       // the falling block: { type, cells, x, y, z }
 let nextType = null;    // the block that comes after it
 let target = null;      // square the mouse is pointing at: { x, y }
@@ -38,13 +42,17 @@ let fallTimer = 0;
 let fastFall = false;
 let fastHeld = 0;       // how long Space has been held, in seconds
 let fallProgress = 0;   // while falling fast: how far on the way to the next layer (0 to 1)
-let speed = 3;          // 1 (slow) to 10 (fast), set with the slider
+let difficulty = 3;     // 1 (slow) to 10 (fast), set with the slider: the general speed
+let playTime = 0;       // seconds played this game (not counting pauses)
+let level = 1;          // goes up every LEVEL_LINES lines
 
 // ---------- Rules ----------
 
-// Seconds per step down. Speed 3 is about one step per second.
+// Seconds per step down. Difficulty 3 starts at about one step per second.
+// Every level makes the blocks fall a bit faster.
 function fallSeconds() {
-  return 1.6 * Math.pow(0.8, speed - 1);
+  const start = 1.6 * Math.pow(0.8, difficulty - 1);
+  return Math.max(FASTEST_STEP, start * Math.pow(LEVEL_SPEEDUP, level - 1));
 }
 
 function emptyLayer() {
@@ -53,8 +61,11 @@ function emptyLayer() {
 
 function newGame() {
   layers = Array.from({ length: HEIGHT }, emptyLayer);
+  grain = Array.from({ length: HEIGHT }, emptyLayer);
   score = 0;
   cleared = 0;
+  playTime = 0;
+  level = 1;
   fallTimer = 0;
   piece = null;
   nextType = null;
@@ -93,7 +104,7 @@ function spawnPiece() {
   }
   // lockTimer: how long it has been resting. lowest: deepest layer reached so far.
   fallProgress = 0;
-  piece = { type, cells, x, y, z, lockTimer: 0, resets: 0, lowest: z, touching: false, fastSteps: 0 };
+  piece = { type, cells, looks: cells.map(() => Math.random()), x, y, z, lockTimer: 0, resets: 0, lowest: z, touching: false, fastSteps: 0 };
   followTarget();
   drawPiece();
 }
@@ -220,7 +231,7 @@ function tip(axis, dir) {
 
 const resting = () => !fits(piece.cells, piece.x, piece.y, piece.z - 1);
 
-const cubesOf = p => p.cells.map(([x, y, z]) => ({ x: p.x + x, y: p.y + y, z: p.z + z, type: p.type }));
+const cubesOf = p => p.cells.map(([x, y, z], i) => ({ x: p.x + x, y: p.y + y, z: p.z + z, type: p.type, look: p.looks[i] }));
 
 // The player moved or turned a resting block: give them time again.
 function nudged() {
@@ -252,6 +263,8 @@ function endCombo() {
 // Moves the falling block along by dt seconds.
 function updateGame(dt) {
   if (!canAct()) return; // the combo clock also stops while paused
+  playTime += dt;
+  showClock();
   if (comboTimer > 0) {
     comboTimer -= dt;
     if (comboTimer <= 0) endCombo();
@@ -312,6 +325,7 @@ function lockPiece() {
       overflow = true;
     } else {
       layers[cube.z][cube.y][cube.x] = cube.type;
+      grain[cube.z][cube.y][cube.x] = cube.look;
       landed.push(cube);
     }
   }
@@ -380,11 +394,12 @@ function clearFullLines() {
         const column = [];
         for (let z = 0; z < HEIGHT; z++) {
           if (!gone.has(`${x},${y},${z}`)) {
-            column.push({ type: layers[z][y][x], fall: fall[z][y][x] + z - column.length });
+            column.push({ type: layers[z][y][x], look: grain[z][y][x], fall: fall[z][y][x] + z - column.length });
           }
         }
         for (let z = 0; z < HEIGHT; z++) {
           layers[z][y][x] = column[z] ? column[z].type : null;
+          grain[z][y][x] = column[z] ? column[z].look : null;
           fall[z][y][x] = column[z] ? column[z].fall : 0;
         }
       }
@@ -394,9 +409,14 @@ function clearFullLines() {
 
   combo = comboTimer > 0 ? Math.min(combo + 1, MAX_COMBO) : 1;
   comboTimer = COMBO_SECONDS;
-  const points = LINE_POINTS[Math.min(total, LINE_POINTS.length - 1)] * combo;
+  const points = LINE_POINTS[Math.min(total, LINE_POINTS.length - 1)] * combo * level;
   cleared += total;
   score += points;
+  const levelNow = 1 + Math.floor(cleared / LEVEL_LINES);
+  if (levelNow > level) {
+    level = levelNow;
+    setTimeout(() => { FX.levelUp(level); Sound.levelUp(); }, 600); // after the line-clear show
+  }
   updateScore();
   showCombo();
   return { lines: total, points, combo, removed, beams, fall };
@@ -428,6 +448,42 @@ function tipSideways(dir) {
   if (x) tip('x', dir * x); else tip('y', dir * y);
 }
 
+// ---------- Actions ----------
+
+// Everything a player can do, in one place. The mouse and keyboard below call these,
+// and touch controls for phones can call the very same ones later.
+const Actions = {
+  moveTo(square) { // point at a square of the floor: { x, y }
+    if (!canAct()) return;
+    target = square;
+    if (followTarget()) {
+      nudged();
+      Sound.move();
+      drawPiece();
+    }
+  },
+  step(right, away) { // one square, as seen from the camera
+    if (!canAct()) return;
+    target = null;
+    moveOnScreen(right, away);
+  },
+  nextPosition: () => nextPosition(1),
+  previousPosition: () => nextPosition(-1),
+  tipSideways: dir => tipSideways(dir),
+  tipForward: dir => tipForward(dir),
+  spinFlat: dir => rotate('z', dir),
+  fallFast(on) {
+    if (on && !fastFall && canAct()) {
+      fastFall = true;
+      fastHeld = 0;
+      fallProgress = 0;
+      Sound.rush();
+    }
+    if (!on) fastFall = false;
+  },
+  turnCamera: (dx, dy) => turnCamera(dx, dy),
+};
+
 // ---------- Mouse ----------
 
 // Hold the middle button (the wheel) and drag to turn the camera.
@@ -447,32 +503,27 @@ canvas.addEventListener('mousedown', event => {
 window.addEventListener('mousemove', event => {
   if (drag) {
     if (drag.button === 1) {
-      turnCamera(event.clientX - drag.x, event.clientY - drag.y);
+      Actions.turnCamera(event.clientX - drag.x, event.clientY - drag.y);
     }
     drag.x = event.clientX;
     drag.y = event.clientY;
     return;
   }
   if (event.target !== canvas || !canAct()) return;
-  target = pointedSquare(event);
-  if (followTarget()) {
-    nudged();
-    Sound.move();
-    drawPiece();
-  }
+  Actions.moveTo(pointedSquare(event));
 });
 
 window.addEventListener('mouseup', event => {
   if (!drag || event.button !== drag.button) return;
   if (drag.button === 2) {
     const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) < FLICK_PIXELS) nextPosition();
-    else if (Math.abs(dx) > Math.abs(dy)) tipSideways(Math.sign(dx));
-    else tipForward(Math.sign(dy));
+    if (Math.hypot(dx, dy) < FLICK_PIXELS) Actions.nextPosition();
+    else if (Math.abs(dx) > Math.abs(dy)) Actions.tipSideways(Math.sign(dx));
+    else Actions.tipForward(Math.sign(dy));
   }
   if (drag.button === 0) {
     const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) < FLICK_PIXELS) nextPosition(-1);
+    if (Math.hypot(dx, dy) < FLICK_PIXELS) Actions.previousPosition();
   }
   drag = null;
 });
@@ -485,7 +536,7 @@ canvas.addEventListener('wheel', event => {
   event.preventDefault();
   wheelSum += event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
   if (Math.abs(wheelSum) >= 50) {
-    rotate('z', Math.sign(wheelSum));
+    Actions.spinFlat(Math.sign(wheelSum));
     wheelSum = 0;
   }
 }, { passive: false });
@@ -507,22 +558,16 @@ window.addEventListener('keydown', event => {
   if (!canAct()) return;
   if (event.key === 'Shift' || event.code === 'Space') {
     event.preventDefault();
-    if (!event.repeat) {
-      fastFall = true;
-      fastHeld = 0;
-      fallProgress = 0;
-      if (canAct()) Sound.rush();
-    }
+    if (!event.repeat) Actions.fallFast(true);
   }
   if (ARROWS[event.key]) {
     event.preventDefault();
-    target = null; // the keyboard takes over until the mouse moves again
-    moveOnScreen(...ARROWS[event.key]);
+    Actions.step(...ARROWS[event.key]); // the keyboard takes over until the mouse moves again
   }
 });
 
 window.addEventListener('keyup', event => {
-  if (event.key === 'Shift' || event.code === 'Space') fastFall = false;
+  if (event.key === 'Shift' || event.code === 'Space') Actions.fallFast(false);
 });
 
 window.addEventListener('blur', () => { fastFall = false; drag = null; });
@@ -534,7 +579,7 @@ const gameOverOverlay = document.getElementById('gameover');
 const settingsOverlay = document.getElementById('settings');
 const themeSelect = document.getElementById('theme-select');
 const sizeSelect = document.getElementById('size-select');
-const speedSlider = document.getElementById('speed');
+const speedSlider = document.getElementById('difficulty');
 const soundButton = document.getElementById('sound-button');
 const comboBox = document.getElementById('combo');
 const comboText = document.getElementById('combo-text');
@@ -562,6 +607,18 @@ function showStat(id, value) {
 function updateScore() {
   Scoreboard.set(score);
   showStat('lines', cleared);
+  showClock();
+}
+
+// Level, play time and how far it is to the next level.
+const levelBar = document.getElementById('level-bar');
+function showClock() {
+  showStat('level', level);
+  const seconds = Math.floor(playTime);
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const time = document.getElementById('time');
+  if (time.textContent !== clock) time.textContent = clock;
+  levelBar.style.width = `${(cleared % LEVEL_LINES) / LEVEL_LINES * 100}%`;
 }
 
 function startGame() {
@@ -613,12 +670,15 @@ function changeSize(newSize) {
   size = newSize;
   target = null;
   layers = Array.from({ length: HEIGHT }, emptyLayer);
+  grain = Array.from({ length: HEIGHT }, emptyLayer);
   piece = null;
   FX.reset();
   placeCamera();
   chooseTheme(themeSelect.value);
   score = 0;
   cleared = 0;
+  playTime = 0;
+  level = 1;
   endCombo();
   updateScore();
   if (running || !gameOverOverlay.classList.contains('hidden')) {
@@ -648,8 +708,8 @@ onClick('sound-button', toggleSound);
 window.addEventListener('resize', placeCamera);
 
 speedSlider.addEventListener('input', () => {
-  speed = Number(speedSlider.value);
-  document.getElementById('speed-value').textContent = speed;
+  difficulty = Number(speedSlider.value);
+  document.getElementById('difficulty-value').textContent = difficulty;
 });
 // Let go of the slider afterwards, so the arrow keys move blocks again.
 speedSlider.addEventListener('change', () => speedSlider.blur());
@@ -665,6 +725,7 @@ function frame(time) {
   lastTime = time;
   updateGame(elapsed);
   updateView(elapsed);
+  keepSmooth(elapsed);
   FX.update(elapsed);
   renderFrame();
   requestAnimationFrame(frame);

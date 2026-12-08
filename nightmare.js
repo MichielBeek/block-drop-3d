@@ -125,6 +125,41 @@ function buildNightmare(half, base) {
   });
   const standOn = (object, x, z) => object.position.set(x, height(x, z) - 0.05, z);
 
+  // Raindrops hitting a puddle: little rings that spread and fade, drawn in a shader.
+  const rippleMaterial = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, flash: { value: 0 }, radius: { value: 1 } },
+    vertexShader: 'varying vec2 vPos; void main() { vPos = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform float time; uniform float flash; uniform float radius;
+      varying vec2 vPos;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec2 cell = floor(vPos * 3.0);
+        float light = 0.0;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+          vec2 c = cell + vec2(float(i), float(j));
+          float seed = hash(c);
+          float t = fract(time * (0.6 + seed * 0.5) + seed * 7.0);
+          vec2 center = (c + 0.2 + 0.6 * vec2(hash(c + 3.1), hash(c + 7.7))) / 3.0;
+          float d = length(vPos - center);
+          float ring = smoothstep(0.02, 0.0, abs(d - t * 0.3)) * (1.0 - t);
+          light += ring;
+        }
+        float edge = smoothstep(1.0, 0.8, length(vPos) / radius);
+        gl_FragColor = vec4(vec3(0.55, 0.62, 0.8) * (0.5 + flash), light * 0.35 * edge);
+      }`,
+  });
+  function rippleSheet(r) {
+    const m = rippleMaterial.clone();
+    m.uniforms.radius.value = r;
+    const sheet = new THREE.Mesh(new THREE.CircleGeometry(r, 24), m);
+    sheet.position.z = 0.01;
+    ripples.push(m);
+    return sheet;
+  }
+  const ripples = [];
+
   // rain puddles: dark, still water that mirrors the sky
   const puddleLook = pbr(0x0c0e12, { roughness: 0.04, metalness: 0.2, env: 2.2 });
   for (const [x, z, r] of puddles) {
@@ -132,6 +167,7 @@ function buildNightmare(half, base) {
     p.rotation.x = -Math.PI / 2;
     p.scale.y = between(0.6, 0.9);
     p.rotation.z = random() * 6;
+    p.add(rippleSheet(r));
   }
 
   // flagstones along the paths and around the pit
@@ -401,6 +437,75 @@ function buildNightmare(half, base) {
     for (const [glow, phase] of lampGlows) glow.material.opacity = 0.35 + 0.12 * Math.sin(t * 9 + phase) * Math.sin(t * 4.1 + phase);
   });
 
+  // ---------- Atmospheric light ----------
+
+  // A soft pool of light lying on the ground, under a lamp, candle or window.
+  const poolPicture = cardPicture(128, (g, s) => {
+    const fade = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    fade.addColorStop(0, 'rgba(255,255,255,1)');
+    fade.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, s, s);
+  });
+  const poolShape = new THREE.PlaneGeometry(1, 1);
+  poolShape.rotateX(-Math.PI / 2);
+  function pool(color, x, z, size, opacity) {
+    const material = new THREE.MeshBasicMaterial({
+      map: poolPicture, color, transparent: true, opacity, depthWrite: false,
+      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    const m = mesh(poolShape, material, x, height(x, z) + 0.06, z);
+    m.scale.set(size, 1, size);
+    return m;
+  }
+  const lampPools = lampSpots.map(([x, , z]) => [pool(0xff8a30, x, z, 4.5, 0.45), random() * 9]);
+
+  // The lamps nearest the pit really light up the blocks: warm against the cold moon.
+  const nearest = [...lampSpots].sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2])).slice(0, 3);
+  const lampLights = nearest.map(([x, y, z]) => {
+    const light = new THREE.PointLight(0xff9a50, 1.3, 11, 1.6);
+    light.position.set(x, y, z);
+    root.add(light);
+    return [light, random() * 9];
+  });
+
+  // A cold light from the moon's side hangs over the pit, so the blocks stay easy to read.
+  const pitLight = new THREE.SpotLight(0xb4c4ff, 0.75, 60, 0.42, 0.9, 1);
+  pitLight.position.copy(moonDir).multiplyScalar(26).setY(24);
+  pitLight.target.position.set(0, 1.5, 0);
+  root.add(pitLight, pitLight.target);
+  // and a faint warm glow from below and behind, like a fire somewhere in the graveyard
+  const emberLight = new THREE.PointLight(0xff6a30, 0.7, 30, 1.2);
+  emberLight.position.set(-moonDir.x * 12, 1.2, -moonDir.z * 12);
+  root.add(emberLight);
+
+  // Light spilling out of the chapel windows and the crypt door.
+  const chapelPool = pool(0xff9a40, chapelAt[0] * 0.86, chapelAt[1] * 0.86, 7, 0.28);
+  const cryptPool = pool(0x5aff8a, cryptAt[0] * 0.9, cryptAt[1] * 0.9, 5, 0.22);
+
+  // Moonbeams slanting down through the clouds and fog.
+  const beams = [];
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = spot(half + 3, half + 16);
+    const beam = k.ray(0x8ea0d8, x, 16 + random() * 4, z, between(1.2, 2.6), between(20, 26), 0.32,
+      Math.atan2(moonDir.z, moonDir.x) + Math.PI / 2, between(0.035, 0.06));
+    beams.push([beam, random() * 9]);
+  }
+
+  animate(() => {
+    const t = k.now();
+    for (const [p, phase] of lampPools) p.material.opacity = 0.42 + 0.08 * Math.sin(t * 9 + phase) * Math.sin(t * 4.1 + phase);
+    for (const [light, phase] of lampLights) light.intensity = 1.25 + 0.2 * Math.sin(t * 9 + phase) * Math.sin(t * 4.1 + phase);
+    chapelPool.material.opacity = 0.38 + 0.06 * Math.sin(t * 7) * Math.sin(t * 3.3);
+    cryptPool.material.opacity = 0.3 + 0.08 * (0.5 + 0.5 * Math.sin(t * 1.3));
+    emberLight.intensity = 0.65 + 0.12 * Math.sin(t * 5) * Math.sin(t * 2.3);
+    for (const [beam, phase] of beams) { // beams fade in and out as clouds drift past
+      const o = 0.025 + 0.035 * (0.5 + 0.5 * Math.sin(t * 0.25 + phase));
+      beam.children[0].material.opacity = o;
+    }
+  });
+
   // ---------- Dead trees ----------
 
   const up = new THREE.Vector3(0, 1, 0);
@@ -455,8 +560,13 @@ function buildNightmare(half, base) {
     mesh(new THREE.BoxGeometry(0.36, 0.07, 0.05), fire, 0, -0.1, 0.41, pumpkin);
     pumpkin.rotation.y = Math.atan2(-x, -z);
     const light = k.dot(0xff7a18, 1.8, 0, 0, 0.3, 0.4, pumpkin);
+    const glowPool = pool(0xff7a18, x, z, 2.4, 0.25);
     const phase = random() * 9;
-    animate(() => { light.material.opacity = 0.3 + 0.15 * Math.sin(k.now() * 11 + phase) * Math.sin(k.now() * 7); });
+    animate(() => {
+      const flicker = Math.sin(k.now() * 11 + phase) * Math.sin(k.now() * 7);
+      light.material.opacity = 0.3 + 0.15 * flicker;
+      glowPool.material.opacity = 0.35 + 0.1 * flicker;
+    });
     contact(x, height(x, z), z, 1.4, 0.45);
   }
 
@@ -496,7 +606,7 @@ function buildNightmare(half, base) {
   // ---------- Rain ----------
 
   const drops = [];
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 2600 * QUALITY.detail; i++) {
     const [x, z] = spot(half * 1.5 + 1.5, 34);
     const y = between(0, 22), length = between(0.35, 0.6);
     drops.push(x, y, z, x - 0.06, y + length, z);
@@ -669,6 +779,7 @@ function buildNightmare(half, base) {
     skyDome.material.uniforms.flash.value = level * 0.55;
     rain.material.uniforms.flash.value = level;
     rain.material.uniforms.time.value = k.now();
+    for (const m of ripples) { m.uniforms.time.value = k.now(); m.uniforms.flash.value = level; }
   });
 
   k.finishShadows();
