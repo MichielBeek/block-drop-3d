@@ -194,12 +194,13 @@ function rotate(axis, dir) {
 }
 
 // Right-click: go to the next position, so every direction can be reached.
-function nextPosition() {
+// Left-click (way = -1) goes back to the previous one.
+function nextPosition(way = 1) {
   if (!canAct()) return;
   const list = POSITIONS[piece.type];
   const now = list.findIndex(cells => shapeKey(cells) === shapeKey(piece.cells));
   for (let step = 1; step < list.length; step++) {
-    const cells = list[(now + step) % list.length];
+    const cells = list[((now + step * way) % list.length + list.length) % list.length];
     const key = shapeKey(cells);
     const turn = TURNS.find(([a, d]) => shapeKey(turned(piece.cells, a, d)) === key) || [];
     if (changeShape(cells, ...turn)) return;
@@ -429,22 +430,23 @@ function tipSideways(dir) {
 
 // ---------- Mouse ----------
 
-// Hold left and drag to turn the camera. Right button rotates the block:
-// a click steps through every position, a flick tips it in that direction.
+// Hold the middle button (the wheel) and drag to turn the camera.
+// Right button rotates the block: a click steps to the next position,
+// a flick tips it in that direction. A left click steps back to the previous position.
 const FLICK_PIXELS = 18;
 const canvas = renderer.domElement;
 let drag = null; // the mouse button being held: { button, startX, startY, x, y }
 
 canvas.addEventListener('mousedown', event => {
   event.preventDefault();
-  if (drag || (event.button !== 0 && event.button !== 2)) return;
+  if (drag || event.button > 2) return;
   drag = { button: event.button, startX: event.clientX, startY: event.clientY,
            x: event.clientX, y: event.clientY };
 });
 
 window.addEventListener('mousemove', event => {
   if (drag) {
-    if (drag.button === 0) {
+    if (drag.button === 1) {
       turnCamera(event.clientX - drag.x, event.clientY - drag.y);
     }
     drag.x = event.clientX;
@@ -467,6 +469,10 @@ window.addEventListener('mouseup', event => {
     if (Math.hypot(dx, dy) < FLICK_PIXELS) nextPosition();
     else if (Math.abs(dx) > Math.abs(dy)) tipSideways(Math.sign(dx));
     else tipForward(Math.sign(dy));
+  }
+  if (drag.button === 0) {
+    const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
+    if (Math.hypot(dx, dy) < FLICK_PIXELS) nextPosition(-1);
   }
   drag = null;
 });
