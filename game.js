@@ -342,6 +342,7 @@ function lockPiece() {
   if (result) {
     drawStack({ fall: result.fall });
     FX.clear(result);
+    if (navigator.vibrate) navigator.vibrate(result.lines > 1 ? [30, 40, 60] : 35); // a buzz on phones
     Sound.clear(result.lines, result.combo);
   } else {
     drawStack({ landed });

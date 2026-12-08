@@ -6,9 +6,113 @@
 function buildCartoon(half, base) {
   const { root, random, between, pick, animate, tall, mesh, group, spot } = base;
   const k = World.kit(base);
-  const { toon, smooth, fbm, distanceToLine, contact, lumpy, scatter } = k;
+  const { smooth, fbm, distanceToLine, contact, lumpy, scatter } = k;
   const R = half + 17;                       // island radius
   const polar = (angle, r) => [Math.cos(angle) * r, Math.sin(angle) * r];
+
+  // ---------- Materials: soft light, sky reflections and fine surface detail ----------
+
+  // The sky, rendered into a picture that shiny and rough things reflect.
+  k.environment({ top: 0x3d8ef0, horizon: 0xe2f4ff, bottom: 0x7ec85a, sun: [0.55, 0.45, -0.7], sunColor: 0xfff0c8, strength: 2.2 });
+
+  // Lumpy shapes are made of flat triangles; this blends their corners so they look round.
+  function rounded(geometry) {
+    const p = geometry.attributes.position, sum = new Map(), n = new THREE.Vector3();
+    geometry.computeVertexNormals();
+    const nrm = geometry.attributes.normal;
+    const key = i => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+    for (let i = 0; i < p.count; i++) {
+      const k2 = key(i);
+      if (!sum.has(k2)) sum.set(k2, new THREE.Vector3());
+      sum.get(k2).add(n.fromBufferAttribute(nrm, i));
+    }
+    for (let i = 0; i < p.count; i++) {
+      const v = sum.get(key(i)).clone().normalize();
+      nrm.setXYZ(i, v.x, v.y, v.z);
+    }
+    return geometry;
+  }
+  const softLumpy = (...args) => rounded(lumpy(...args));
+
+  // Each kind of surface gets its own fine detail, made from 3D noise on the graphics card:
+  // [stretch x, y, z (bigger = finer), bump height, color variation, roughness, clumpy (0-1)]
+  const DETAIL = {
+    plain: [4, 4, 4, 0.25, 0.05, 0.55],     // painted wood, plaster
+    leaf:  [16, 16, 16, 1.8, 0.3, 0.6, 1],      // clumps of little leaves
+    bark:  [16, 2.2, 16, 1.3, 0.22, 0.9],   // ridges running up the trunk
+    stone: [5, 5, 5, 1.0, 0.16, 0.85],
+    wood:  [16, 16, 1.6, 0.7, 0.16, 0.7],   // grain along the planks
+    grass: [12, 12, 12, 0.9, 0.2, 0.9],
+    wool:  [22, 22, 22, 1.4, 0.1, 0.95, 0.8],
+    cloth: [40, 40, 40, 0.2, 0.04, 0.8],
+    cloud: [2.5, 2.5, 2.5, 0.6, 0.05, 1.0],
+    earth: [3, 9, 3, 1.0, 0.18, 0.95],      // layers of soil and rock
+  };
+  function toon(color, { rim = 0xffffff, rimStrength = 0.3, detail = 'plain', hard, ...extra } = {}) {
+    const [sx, sy, sz, bump, tint, roughness, clumpy = 0] = DETAIL[detail];
+    const m = k.pbr(color, { roughness, env: 0.38, ...extra });
+    m.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, {
+        softScale: { value: new THREE.Vector3(sx, sy, sz) }, softBump: { value: bump }, softTint: { value: tint }, softClump: { value: clumpy },
+        rimColor: { value: new THREE.Color(rim) }, rimStrength: { value: rimStrength },
+      });
+      shader.vertexShader = 'varying vec3 vSoftWorld;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        vec4 softWorld = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          softWorld = instanceMatrix * softWorld;
+        #endif
+        vSoftWorld = (modelMatrix * softWorld).xyz;`);
+      shader.fragmentShader = `uniform vec3 softScale; uniform float softBump; uniform float softTint; uniform float softClump;
+        uniform vec3 rimColor; uniform float rimStrength;
+        varying vec3 vSoftWorld;
+        float sHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float sNoise(vec3 x) {
+          vec3 i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(sHash(i), sHash(i + vec3(1, 0, 0)), f.x), mix(sHash(i + vec3(0, 1, 0)), sHash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(sHash(i + vec3(0, 0, 1)), sHash(i + vec3(1, 0, 1)), f.x), mix(sHash(i + vec3(0, 1, 1)), sHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        // distance to the nearest of many scattered points: gives round little bumps
+        float sCells(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          float best = 1.0;
+          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+            vec3 o = vec3(float(x), float(y), float(z));
+            vec3 c = o + vec3(sHash(i + o), sHash(i + o + 17.3), sHash(i + o + 41.7));
+            best = min(best, length(c - f));
+          }
+          return best;
+        }
+        float sDetail(vec3 p) { return sNoise(p) * 0.5 + sNoise(p * 2.3 + 7.1) * 0.3 + sNoise(p * 5.3 + 3.7) * 0.2; }
+        ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float softH = sDetail(vSoftWorld * softScale);
+          // clumpy: round little bulges (leaves, wool) instead of a rough, sandy surface
+          if (softClump > 0.0) {
+            float dome = 1.0 - smoothstep(0.0, 0.85, sCells(vSoftWorld * softScale * 0.5));
+            softH = mix(softH, sqrt(max(dome, 0.0)) * 0.8 + softH * 0.2, softClump);
+          }
+          float softNear = smoothstep(80.0, 12.0, length(vViewPosition)); // fade the fine detail far away
+          diffuseColor.rgb *= 1.0 + (softH - 0.5) * softTint * 2.0;
+          diffuseColor.rgb *= 1.0 + (sNoise(vSoftWorld * 0.35) - 0.5) * softTint; // big, soft patches`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            float hb = (softH - 0.5) * softBump * 0.03 * softNear;
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1);
+            vec3 grad = sign(det) * (dFdx(hb) * r1 + dFdy(hb) * r2);
+            normal = normalize(abs(det) * normal - grad);
+          }`)
+        .replace('#include <output_fragment>', `
+          float rimEdge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
+          outgoingLight += rimColor * smoothstep(0.55, 0.9, rimEdge) * rimStrength * 0.6;
+          #include <output_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'cartoon-soft';
+    return m;
+  }
 
   k.sky({
     top: 0x1f78e8, horizon: 0xbfe8ff, bottom: 0xeaf8ff, sun: [0.55, 0.45, -0.7], sunColor: 0xfff0c0, sunSize: 0.7, haze: 0.6, band: 0.32,
@@ -49,7 +153,8 @@ function buildCartoon(half, base) {
   const sand = new THREE.Color(0xf5d68e), sandEdge = new THREE.Color(0xe0b765), bank = new THREE.Color(0xf7e3a6);
   const edgeGreen = new THREE.Color(0x3aa83a);
   k.ground({
-    radius: R, rings: 70, sectors: 180, height,
+    radius: R, rings: 90, sectors: 220, height,
+    material: toon(0xffffff, { vertexColors: true, detail: 'grass', rimStrength: 0.08 }),
     paint(x, z, h, slope) {
       const n = (fbm(x * 0.35, z * 0.35, 2) + 1) / 2;
       const c = grassDark.clone().lerp(grassLight, Math.min(1, n * 0.9 + h * 0.08 + 0.1));
@@ -105,8 +210,8 @@ function buildCartoon(half, base) {
   }
   under.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   under.computeVertexNormals();
-  mesh(under, toon(0xffffff, { vertexColors: true, rimStrength: 0.2 }));
-  const stone = toon(0xa87650);
+  mesh(under, toon(0xffffff, { vertexColors: true, rimStrength: 0.2, detail: 'earth' }));
+  const stone = toon(0xa87650, { detail: 'stone' });
   for (let i = 0; i < 14; i++) {
     const a = random() * Math.PI * 2, d = between(0.15, 0.6);
     const r = R * Math.pow(1 - d, 0.8);
@@ -125,11 +230,11 @@ function buildCartoon(half, base) {
   plate.lineTo(-p, -p + corner); plate.quadraticCurveTo(-p, -p, -p + corner, -p);
   const slab = new THREE.ExtrudeGeometry(plate, { depth: 0.25, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.14, bevelSegments: 4, curveSegments: 12 });
   slab.rotateX(-Math.PI / 2);
-  const plaza = mesh(slab, toon(0xf1dcae, { rimStrength: 0.15 }), 0, -0.05 - 0.37, 0);
+  const plaza = mesh(slab, toon(0xf1dcae, { rimStrength: 0.15, detail: 'stone' }), 0, -0.05 - 0.37, 0);
   plaza.receiveShadow = true;
   // round stepping stones along the ring path
-  const pebble = lumpy(0.3, 0.15, 1, 0.35);
-  scatter(pebble, toon(0xfff6e4, { rimStrength: 0.15 }), 40, (d, i) => {
+  const pebble = softLumpy(0.3, 0.15, 2, 0.35);
+  scatter(pebble, toon(0xfff6e4, { rimStrength: 0.15, detail: 'stone' }), 40, (d, i) => {
     const [x, z] = polar(i / 40 * Math.PI * 2, half + 2.9);
     d.position.set(x, height(x, z) + 0.02, z);
     d.rotation.y = random() * 6;
@@ -153,13 +258,13 @@ function buildCartoon(half, base) {
   // lily pads with a pink flower here and there
   const pad = new THREE.CircleGeometry(0.32, 14, 0.4, Math.PI * 2 - 0.5);
   pad.rotateX(-Math.PI / 2);
-  scatter(pad, toon(0x4fc24a), 7, d => {
+  scatter(pad, toon(0x4fc24a, { detail: 'leaf', roughness: 0.35 }), 7, d => {
     const a = random() * 6, r = between(0.4, pondR - 0.4);
     d.position.set(pond[0] + Math.cos(a) * r, -0.27, pond[1] + Math.sin(a) * r);
     d.rotation.y = random() * 6;
     d.scale.setScalar(between(0.8, 1.3));
   });
-  const lotus = lumpy(0.14, 0.2, 1);
+  const lotus = softLumpy(0.14, 0.2, 2);
   for (let i = 0; i < 3; i++) {
     const a = random() * 6, r = between(0.5, pondR - 0.6);
     mesh(lotus, toon(0xff9fcf), pond[0] + Math.cos(a) * r, -0.2, pond[1] + Math.sin(a) * r);
@@ -181,7 +286,7 @@ function buildCartoon(half, base) {
   });
 
   // rocks around the water
-  const pondRock = toon(0x9ea9c2, { rimStrength: 0.35 });
+  const pondRock = toon(0x9ea9c2, { rimStrength: 0.35, detail: 'stone' });
   for (let i = 0; i < 6; i++) {
     const a = between(-1.2, 1.2) + 2.2 + Math.PI, r = pondR + between(0.4, 0.8);
     const x = pond[0] + Math.cos(a) * r, z = pond[1] + Math.sin(a) * r;
@@ -193,10 +298,10 @@ function buildCartoon(half, base) {
   const bridgeAngle = 2.12, bridgeR = half + 11;
   const bridge = group(...(() => { const [x, z] = polar(bridgeAngle, bridgeR); return [x, -0.1, z]; })());
   bridge.rotation.y = -bridgeAngle;
-  const wood = toon(0xc98a4f, { rimStrength: 0.25 }), darkWood = toon(0x8a5a32);
+  const wood = toon(0xc98a4f, { rimStrength: 0.25, detail: 'wood' }), darkWood = toon(0x8a5a32, { detail: 'wood' });
   const plank = new THREE.BoxGeometry(0.5, 0.12, 1.5);
   for (let i = -4; i <= 4; i++) {
-    const deck = mesh(plank, i % 2 ? wood : toon(0xd69a5d), 0, 0.42 * Math.cos(i / 4 * 1.2), i * 0.42, bridge);
+    const deck = mesh(plank, i % 2 ? wood : toon(0xd69a5d, { detail: 'wood' }), 0, 0.42 * Math.cos(i / 4 * 1.2), i * 0.42, bridge);
     deck.rotation.x = -Math.sin(i / 4 * 1.2) * 0.45;
     deck.castShadow = true;
   }
@@ -240,25 +345,25 @@ function buildCartoon(half, base) {
 
   // ---------- Trees ----------
 
-  const crowns = [lumpy(1, 0.25, 3), lumpy(1, 0.3, 3), lumpy(1, 0.2, 3)];
+  const crowns = [softLumpy(1, 0.25, 4), softLumpy(1, 0.3, 4), softLumpy(1, 0.2, 4)]; // finely rounded
   // a trunk that flares out into roots at the bottom
   const trunkProfile = [];
   for (let i = 0; i <= 10; i++) {
     const y = i / 10 * 1.9;
     trunkProfile.push(new THREE.Vector2(0.15 + 0.12 * Math.pow(1 - i / 10, 3) + 0.06 * (1 - i / 10), y));
   }
-  const trunk = new THREE.LatheGeometry(trunkProfile, 12);
+  const trunk = new THREE.LatheGeometry(trunkProfile, 20);
   const roots = new THREE.ConeGeometry(0.12, 0.5, 6);
   roots.rotateZ(Math.PI / 2 + 0.35);
   roots.translate(0.28, 0.08, 0);
   const twig = new THREE.CylinderGeometry(0.05, 0.08, 0.9, 7);
   twig.translate(0, 0.45, 0);
-  const bark = toon(0x9c6538);
+  const bark = toon(0x9c6538, { detail: 'bark' });
   const leafSets = [
     [0x3cb24b, 0x62cf52], [0x2f9e48, 0x52c252], [0x55c447, 0x86de56],
     [0xff8fbd, 0xffb7d6], [0xffb13d, 0xffcf6a],
-  ].map(([a, b]) => [toon(a, { rim: 0xfff6b0, rimStrength: 0.35 }), toon(b, { rim: 0xffffe0, rimStrength: 0.35 })]);
-  const pineGreen = toon(0x2a9a5a, { rim: 0xd8ffcf, rimStrength: 0.35 }), pineLight = toon(0x3ab46a, { rim: 0xd8ffcf, rimStrength: 0.35 });
+  ].map(([a, b]) => [toon(a, { rim: 0xfff6b0, rimStrength: 0.45, detail: 'leaf' }), toon(b, { rim: 0xffffe0, rimStrength: 0.45, detail: 'leaf' })]);
+  const pineGreen = toon(0x2a9a5a, { rim: 0xd8ffcf, rimStrength: 0.4, detail: 'leaf' }), pineLight = toon(0x3ab46a, { rim: 0xd8ffcf, rimStrength: 0.4, detail: 'leaf' });
   // a pine layer: a cone with a wavy, drooping skirt
   const pineLayer = (() => {
     const g = new THREE.ConeGeometry(1, 1, 24, 3, true);
@@ -331,8 +436,8 @@ function buildCartoon(half, base) {
 
   // ---------- Bushes, flowers, mushrooms and grass ----------
 
-  const bushGeometry = lumpy(1, 0.28);
-  const bushGreens = [0x4cc046, 0x6fd450, 0x3fae44].map(c => toon(c, { rim: 0xfff6b0, rimStrength: 0.3 }));
+  const bushGeometry = softLumpy(1, 0.28, 3);
+  const bushGreens = [0x4cc046, 0x6fd450, 0x3fae44].map(c => toon(c, { rim: 0xfff6b0, rimStrength: 0.4, detail: 'leaf' }));
   const berryColors = [0xff5d8f, 0xffffff, 0xffd43b, 0xb48cff];
   const berries = [];
   for (let i = 0; i < 22; i++) {
@@ -391,12 +496,23 @@ function buildCartoon(half, base) {
   // grass tufts, three blades each
   const blade = new THREE.ConeGeometry(0.06, 0.45, 3);
   blade.translate(0, 0.22, 0);
+  // a soft carpet of short grass that sways in the breeze
+  const lawn = [];
+  for (let i = 0; i < 22000 * QUALITY.detail; i++) {
+    const [x, z] = spot(half + 2.3, R - 1.5);
+    if (!free(x, z, -0.3)) continue;
+    const thick = 0.45 + 0.55 * (fbm(x * 0.3, z * 0.3, 2) + 1) / 2;
+    if (random() > thick) continue;
+    lawn.push([x, height(x, z) - 0.02, z, between(0.5, 1.2)]);
+  }
+  k.grass(lawn, { base: 0x3fa83a, tip: 0xa8ec6a, height: 0.32, width: 0.08, wind: 0.6 });
+
   const tuftSpots = [];
   for (let i = 0; i < 220; i++) {
     const at = freeSpot(half + 2.4, R - 1.2, 0);
     if (at) for (let b = 0; b < 3; b++) tuftSpots.push([at[0] + between(-0.12, 0.12), at[1] + between(-0.12, 0.12)]);
   }
-  scatter(blade, toon(0x3fae38, { rimStrength: 0.2 }), tuftSpots.length, (d, i) => {
+  scatter(blade, toon(0x3fae38, { rimStrength: 0.2, detail: 'grass' }), tuftSpots.length, (d, i) => {
     const [x, z] = tuftSpots[i];
     d.position.set(x, height(x, z) - 0.02, z);
     d.rotation.set(between(-0.35, 0.35), random() * 6, between(-0.35, 0.35));
@@ -429,7 +545,7 @@ function buildCartoon(half, base) {
   standOn(cottage, ...cottageAt);
   cottage.position.y += 0.05;
   cottage.rotation.y = Math.atan2(-cottageAt[0], -cottageAt[1]); // front door faces the pit
-  const wall = toon(0xfff2d6, { rimStrength: 0.25 }), beam = toon(0x8a5530), shutter = toon(0x4f8fe0, { rimStrength: 0.3 });
+  const wall = toon(0xfff2d6, { rimStrength: 0.25, detail: 'stone' }), beam = toon(0x8a5530, { detail: 'wood' }), shutter = toon(0x4f8fe0, { rimStrength: 0.3 });
   const shingles = (() => {                           // a picture of rows of round roof tiles
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -467,7 +583,7 @@ function buildCartoon(half, base) {
     footing.push([x, z]);
   }
   for (const [x, z] of footing) {
-    const st = mesh(footStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0])), x, 0.16, z, cottage);
+    const st = mesh(footStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0]), { detail: 'stone' }), x, 0.16, z, cottage);
     st.scale.set(between(0.17, 0.22), 0.16, between(0.15, 0.2));
   }
   const body = mesh(new THREE.BoxGeometry(2.6, 1.7, 2), wall, 0, 1.15, 0, cottage);
@@ -495,11 +611,11 @@ function buildCartoon(half, base) {
     half2.castShadow = true;
   }
   mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.7, 10), toon(0xb83a34), 0, 3.3, 0, cottage).rotation.x = Math.PI / 2;
-  const chimney = mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), toon(0xc8664c), 0.75, 3.0, -0.4, cottage);
+  const chimney = mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), toon(0xc8664c, { detail: 'stone' }), 0.75, 3.0, -0.4, cottage);
   chimney.castShadow = true;
   mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), toon(0x9c4a3a), 0.75, 3.58, -0.4, cottage);
   // door with a frame, a little roof and steps
-  const door = mesh(new THREE.BoxGeometry(0.62, 1.05, 0.08), toon(0x8a5530), 0, 0.85, 1.02, cottage);
+  const door = mesh(new THREE.BoxGeometry(0.62, 1.05, 0.08), toon(0x8a5530, { detail: 'wood' }), 0, 0.85, 1.02, cottage);
   for (let p = -1; p <= 1; p++) mesh(new THREE.BoxGeometry(0.02, 0.95, 0.09), toon(0x6e4224), p * 0.18, 0.85, 1.04, cottage);
   mesh(new THREE.SphereGeometry(0.05, 10, 8), toon(0xffd24a), 0.2, 0.85, 1.08, cottage);
   door.castShadow = true;
@@ -507,7 +623,7 @@ function buildCartoon(half, base) {
   mesh(new THREE.BoxGeometry(0.85, 0.1, 0.12), beam, 0, 1.44, 1.05, cottage);
   const awning = mesh(new THREE.BoxGeometry(1.0, 0.07, 0.5), roofTiles, 0, 1.6, 1.25, cottage);
   awning.rotation.x = 0.35;
-  for (let s2 = 0; s2 < 2; s2++) mesh(new THREE.BoxGeometry(0.9 - s2 * 0.15, 0.12, 0.35 - s2 * 0.12), toon(0xb9b4c4), 0, 0.06 + s2 * 0.12, 1.25 - s2 * 0.06, cottage);
+  for (let s2 = 0; s2 < 2; s2++) mesh(new THREE.BoxGeometry(0.9 - s2 * 0.15, 0.12, 0.35 - s2 * 0.12), toon(0xb9b4c4, { detail: 'stone' }), 0, 0.06 + s2 * 0.12, 1.25 - s2 * 0.06, cottage);
   const glass = new THREE.MeshBasicMaterial({ color: 0xbfe9ff });
   for (const side of [-0.85, 0.85]) {
     mesh(new THREE.BoxGeometry(0.62, 0.62, 0.06), toon(0xffffff), side, 1.35, 1.0, cottage);
@@ -572,20 +688,20 @@ function buildCartoon(half, base) {
   const mill = group();
   standOn(mill, ...hill);
   mill.rotation.y = Math.atan2(-hill[0], -hill[1]);
-  const tower = mesh(new THREE.CylinderGeometry(0.75, 1.2, 3.4, 20), toon(0xfff3e0, { rimStrength: 0.3 }), 0, 2.1, 0, mill);
+  const tower = mesh(new THREE.CylinderGeometry(0.75, 1.2, 3.4, 32), toon(0xfff3e0, { rimStrength: 0.3, detail: 'stone' }), 0, 2.1, 0, mill);
   tower.castShadow = true;
   const millStone = lumpy(1, 0.2, 1, 0.7);
   for (let row = 0; row < 2; row++) {
     for (let i = 0; i < 16; i++) {
       const a = (i + row * 0.5) / 16 * Math.PI * 2;
-      const st = mesh(millStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0])), Math.cos(a) * (1.28 - row * 0.03), 0.18 + row * 0.3, Math.sin(a) * (1.28 - row * 0.03), mill);
+      const st = mesh(millStone, toon(pick([0xb9b4c4, 0xa8a2b6, 0xc8c2d0]), { detail: 'stone' }), Math.cos(a) * (1.28 - row * 0.03), 0.18 + row * 0.3, Math.sin(a) * (1.28 - row * 0.03), mill);
       st.scale.set(0.26, 0.17, 0.26);
       st.rotation.y = -a;
     }
   }
-  mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.7, 20), toon(0xb0aabc), 0, 0.35, 0, mill);
+  mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.7, 32), toon(0xb0aabc, { detail: 'stone' }), 0, 0.35, 0, mill);
   // balcony
-  mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.1, 24), toon(0x9c6538), 0, 2.7, 0, mill).castShadow = true;
+  mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.1, 32), toon(0x9c6538, { detail: 'wood' }), 0, 2.7, 0, mill).castShadow = true;
   mesh(new THREE.TorusGeometry(1.22, 0.03, 6, 32), toon(0x8a5530), 0, 3.05, 0, mill).rotation.x = Math.PI / 2;
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2;
@@ -607,7 +723,7 @@ function buildCartoon(half, base) {
   const hub = group(0, 3.85, 1.0, mill);
   mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.4, 14), toon(0x8a5530), 0, 0, 0, hub).rotation.x = Math.PI / 2;
   mesh(new THREE.SphereGeometry(0.16, 12, 10), toon(0xffd24a), 0, 0, 0.22, hub);
-  const sailFrame = toon(0x9c6538), sailCloth = toon(0xffffff, { rimStrength: 0.2 });
+  const sailFrame = toon(0x9c6538, { detail: 'wood' }), sailCloth = toon(0xffffff, { rimStrength: 0.2, detail: 'cloth' });
   for (let i = 0; i < 4; i++) {
     const arm = group(0, 0, 0.12, hub);
     arm.rotation.z = i * Math.PI / 2;
@@ -622,8 +738,8 @@ function buildCartoon(half, base) {
   tall.push(mill);
 
   // sheep grazing on the hill
-  const wool = toon(0xffffff, { rim: 0xfff2c8, rimStrength: 0.35 }), face = toon(0x3b3546);
-  const fluff = lumpy(1, 0.35, 2);
+  const wool = toon(0xffffff, { rim: 0xfff2c8, rimStrength: 0.45, detail: 'wool' }), face = toon(0x3b3546);
+  const fluff = softLumpy(1, 0.35, 3);
   for (let i = 0; i < 5; i++) {
     const a = random() * 6, r = between(2.6, 4.6);
     const x = hill[0] + Math.cos(a) * r, z = hill[1] + Math.sin(a) * r;
@@ -664,8 +780,8 @@ function buildCartoon(half, base) {
 
   // ---------- Clouds ----------
 
-  const cloudWhite = toon(0xffffff, { emissive: 0xa8d4f5, emissiveIntensity: 0.35, rim: 0xffffff, rimStrength: 0.5 });
-  const puffs = [lumpy(1, 0.18, 2), lumpy(1, 0.22, 2)];
+  const cloudWhite = toon(0xffffff, { emissive: 0xa8d4f5, emissiveIntensity: 0.35, rim: 0xffffff, rimStrength: 0.5, detail: 'cloud' });
+  const puffs = [softLumpy(1, 0.18, 3), softLumpy(1, 0.22, 3)];
   function cloud(x, y, z, size, parent) {
     const c = group(x, y, z, parent);
     const n = 9 + Math.floor(random() * 5);
@@ -698,8 +814,8 @@ function buildCartoon(half, base) {
     const [x, z] = spot(55, 85);
     const isle = group(x, between(-8, 4), z);
     const r = between(3, 5);
-    mesh(new THREE.CylinderGeometry(r, r * 0.96, 0.7, 24), toon(0x6fd34e), 0, 0, 0, isle);
-    const earth = mesh(new THREE.ConeGeometry(r * 0.96, r * 1.7, 10), toon(0xc98a52), 0, -0.35 - r * 0.85, 0, isle);
+    mesh(new THREE.CylinderGeometry(r, r * 0.96, 0.7, 24), toon(0x6fd34e, { detail: 'grass' }), 0, 0, 0, isle);
+    const earth = mesh(new THREE.ConeGeometry(r * 0.96, r * 1.7, 10), toon(0xc98a52, { detail: 'earth' }), 0, -0.35 - r * 0.85, 0, isle);
     earth.rotation.x = Math.PI;
     mesh(trunk, bark, 0, 0.35, 0, isle);
     const [dark, light] = pick(leafSets);
@@ -727,8 +843,8 @@ function buildCartoon(half, base) {
   envelope.setAttribute('color', new THREE.Float32BufferAttribute(stripes, 3));
   envelope.computeVertexNormals();
   const balloon = group();
-  mesh(envelope, toon(0xffffff, { vertexColors: true, rimStrength: 0.35 }), 0, 0, 0, balloon);
-  mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.45, 16), toon(0xb07a45), 0, -2.6, 0, balloon);
+  mesh(envelope, toon(0xffffff, { vertexColors: true, rimStrength: 0.35, detail: 'cloth', roughness: 0.4 }), 0, 0, 0, balloon);
+  mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.45, 16), toon(0xb07a45, { detail: 'wood' }), 0, -2.6, 0, balloon);
   mesh(new THREE.TorusGeometry(0.34, 0.05, 6, 20), toon(0x8a5530), 0, -2.38, 0, balloon).rotation.x = Math.PI / 2;
   mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.2, 12), toon(0x5a4a40), 0, -1.75, 0, balloon);
   for (const [x, z] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) {

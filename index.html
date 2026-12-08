@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#8fd3ff">
   <title>Block Drop 3D</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,11 +69,19 @@
     </div>
   </header>
 
+  <!-- Buttons for phones and tablets (hidden on computers) -->
+  <div id="touch-pad" class="touch-only" aria-label="Touch controls">
+    <button id="touch-previous" class="pad-button" type="button" aria-label="Previous position">⟲</button>
+    <button id="touch-spin" class="pad-button small" type="button" aria-label="Spin flat">↻</button>
+    <button id="touch-drop" class="pad-button drop" type="button" aria-label="Hold to fall faster">⇩</button>
+    <button id="touch-next" class="pad-button" type="button" aria-label="Next position">⟳</button>
+  </div>
+
   <div id="start" class="overlay">
     <div class="panel">
       <h1 class="title">Block Drop <span class="badge">3D</span></h1>
       <p class="tagline">Fill a straight line, left to right or front to back, to clear it.<br>Every 10 lines the level goes up: faster blocks, more points.</p>
-      <div class="controls">
+      <div class="controls mouse-only">
         <div><kbd>Mouse</kbd><span>Move the block</span></div>
         <div><kbd>Right-click</kbd><span>Next position</span></div>
         <div><kbd>Left-click</kbd><span>Previous position</span></div>
@@ -80,6 +91,14 @@
         <div><kbd>Hold Space</kbd><span>Fall faster</span></div>
         <div><kbd>Arrows</kbd><span>Move</span></div>
         <div><kbd>M</kbd><span>Sound on or off</span></div>
+      </div>
+      <div class="controls touch-only">
+        <div><kbd>Drag</kbd><span>Move the block</span></div>
+        <div><kbd>Tap</kbd><span>Next position</span></div>
+        <div><kbd>Flick</kbd><span>Tip it that way</span></div>
+        <div><kbd>Two fingers</kbd><span>Turn the camera</span></div>
+        <div><kbd>⟲ ⟳ ↻</kbd><span>Turn it with the buttons</span></div>
+        <div><kbd>Hold ⇩</kbd><span>Fall faster</span></div>
       </div>
       <button id="play-button" class="big-button" type="button">PLAY</button>
     </div>
@@ -151,5 +170,6 @@
   <script src="preview.js"></script>
   <script src="game.js"></script>
   <script src="ui.js"></script>
+  <script src="touch.js"></script>
 </body>
 </html>

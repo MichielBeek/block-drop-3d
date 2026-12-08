@@ -471,16 +471,20 @@ function placeCamera() {
   const scoreCard = document.getElementById('score-card');
   const cardBottom = scoreCard ? scoreCard.getBoundingClientRect().bottom : 0;
   const topSpace = Math.min(0.6, (cardBottom + 24) / height * 2);
+  // and above the touch buttons at the bottom, on phones
+  const pad = document.getElementById('touch-pad');
+  const padTop = pad && pad.offsetParent ? pad.getBoundingClientRect().top : height;
+  const bottomSpace = Math.min(0.5, Math.max(0, height - padTop + 8) / height * 2);
 
   let near = 5, far = 400;
   for (let i = 0; i < 30; i++) {
     const distance = (near + far) / 2;
     const p = project(distance);
-    if (!p.behind && p.wide < 0.96 && p.top - p.bottom < 1.9 - topSpace) far = distance;
+    if (!p.behind && p.wide < 0.96 && p.top - p.bottom < 1.9 - topSpace - bottomSpace) far = distance;
     else near = distance;
   }
   const p = project(far);
-  camera.setViewOffset(width, height, 0, -((p.top + p.bottom) / 2 + topSpace / 2) * height / 2, width, height);
+  camera.setViewOffset(width, height, 0, -((p.top + p.bottom) / 2 + (topSpace - bottomSpace) / 2) * height / 2, width, height);
 }
 
 // Turn the camera by a mouse drag of dx, dy pixels.

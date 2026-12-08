@@ -202,12 +202,12 @@ const BlockLooks = (() => {
         g.beginPath(); g.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, 7); g.fill();
       }
       for (const [x, y, r, tall] of drops) { // water drops sitting on the rubber
-        g.fillStyle = 'rgba(120,120,130,0.22)'; // a faint shadow under the drop
+        g.fillStyle = 'rgba(150,150,160,0.1)'; // a faint shadow under the drop
         g.beginPath(); g.ellipse(x + r * 0.15, y + r * 0.25, r, r * tall, 0, 0, 7); g.fill();
         const body = g.createRadialGradient(x, y + r * 0.3, 0, x, y, r * 1.1);
         body.addColorStop(0, 'rgba(255,255,255,0.95)'); // light focused through the drop
         body.addColorStop(0.5, 'rgba(235,235,240,0.5)');
-        body.addColorStop(1, 'rgba(170,170,180,0.55)');
+        body.addColorStop(1, 'rgba(215,215,225,0.4)');
         g.fillStyle = body;
         g.beginPath(); g.ellipse(x, y, r, r * tall, 0, 0, 7); g.fill();
         g.fillStyle = 'rgba(255,255,255,1)'; // the sharp glint on top
@@ -291,7 +291,9 @@ const BlockLooks = (() => {
         g.fillStyle = `rgba(${rand() > 0.5 ? '255,240,215' : '150,110,70'},${0.05 + rand() * 0.12})`;
         g.fillRect(0, 8 * k + p * plankH, s, plankH);
       }
-      drawGrain(g, d => shade(110, 70, 30, 0.12 + d * 0.3));
+      g.filter = 'blur(1.2px)'; // soft, sanded grain rather than sharp lines
+      drawGrain(g, d => shade(110, 70, 30, 0.08 + d * 0.2));
+      g.filter = 'none';
       for (const line of grain) { // knots: dark rings
         if (!line.knot) continue;
         const [x, y, r] = line.knot;
@@ -302,16 +304,18 @@ const BlockLooks = (() => {
         g.fillStyle = ring;
         g.beginPath(); g.ellipse(x, y, r * 2.2, r * 1.3, 0, 0, 7); g.fill();
       }
-      g.strokeStyle = 'rgba(120,85,50,0.25)';
+      g.strokeStyle = 'rgba(120,85,50,0.18)';
       g.lineWidth = 1.5;
       for (const [x, y, dx, dy] of scratches) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke(); }
       // gaps between the boards
-      g.strokeStyle = 'rgba(55,32,14,0.7)';
+      g.filter = 'blur(0.8px)';
+      g.strokeStyle = 'rgba(55,32,14,0.6)';
       g.lineWidth = 2.5 * k / 2;
       for (let p = 1; p < planks; p++) {
         const y = 8 * k + p * plankH;
         g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke();
       }
+      g.filter = 'none';
       // dirt darkening toward the edges
       const edge = g.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.75);
       edge.addColorStop(0, 'rgba(60,35,15,0)');
@@ -335,6 +339,7 @@ const BlockLooks = (() => {
         g.fillStyle = 'rgba(120,60,20,0.35)'; // a rust stain running down
         g.fillRect(x * k - 1.5 * k, y * k + 4 * k, 3 * k, (4 + rand() * 8) * k);
       }
+      g.filter = 'blur(1.5px)'; // soft, fuzzy moss rather than hard dots
       for (const [x, y, r, a, b] of moss) {
         g.fillStyle = `rgba(${70 + a * 80},${130 + b * 90},${40 + a * 30},${0.35 + b * 0.4})`;
         g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
@@ -344,8 +349,8 @@ const BlockLooks = (() => {
     const bump = paint((g) => {
       g.fillStyle = '#8a8a8a';
       g.fillRect(0, 0, s, s);
-      g.filter = 'blur(1px)'; // soft ridges, not sharp grooves
-      drawGrain(g, d => `rgba(60,60,60,${0.12 + d * 0.25})`);
+      g.filter = 'blur(2.5px)'; // gentle ridges, not sharp grooves
+      drawGrain(g, d => `rgba(70,70,70,${0.08 + d * 0.16})`);
       g.filter = 'none';
       g.strokeStyle = '#202020'; // gaps between boards sink in
       g.lineWidth = 2.5 * k / 1.5;
@@ -358,6 +363,7 @@ const BlockLooks = (() => {
       g.strokeRect(4 * k, 4 * k, s - 8 * k, s - 8 * k);
       g.fillStyle = '#e8e8e8';
       for (const [x, y] of nails) { g.beginPath(); g.arc(x * k, y * k, 4 * k, 0, 7); g.fill(); }
+      g.filter = 'blur(3px)';
       for (const [x, y, r] of moss) { g.fillStyle = 'rgba(200,200,200,0.08)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
     }, s);
     map.anisotropy = bump.anisotropy = 8;
@@ -425,7 +431,7 @@ const BlockLooks = (() => {
         variants: VERSIONS,
         turnable: true, // each crate may be turned a quarter, so the grain runs other ways too
         material: (color, v = 0) => new THREE.MeshPhongMaterial({
-          color, map: pictures[v].map, bumpMap: pictures[v].bump, bumpScale: 0.55,
+          color, map: pictures[v].map, bumpMap: pictures[v].bump, bumpScale: 0.32,
           shininess: 10, specular: 0x1c140a, emissive: color, emissiveIntensity: 0.05,
         }),
       };
