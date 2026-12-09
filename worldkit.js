@@ -1,3 +1,5 @@
+// Shared tools for building the four worlds.
+//
 // Shared building blocks for the four worlds around the pit:
 // toon materials with a rim light, rolling ground, soft contact shadows,
 // animated water, a sky with a glowing sun, lumpy shapes and light rays.
