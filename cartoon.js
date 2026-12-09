@@ -1,3 +1,5 @@
+// Cartoon world: floating island with a windmill.
+//
 // The Cartoon world: a cosy floating island above a sea of clouds.
 // A windmill on a hill with sheep, a cottage with a garden, sand paths,
 // a pond that feeds a stream with a little bridge and a waterfall off the edge.
