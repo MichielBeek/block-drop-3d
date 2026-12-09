@@ -1,3 +1,5 @@
+// Look of the blocks and the floor in each theme.
+//
 // How the cubes and the pit floor look in each theme.
 // The pictures on them (textures) are painted here in code.
 
