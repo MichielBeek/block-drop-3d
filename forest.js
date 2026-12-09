@@ -1,3 +1,5 @@
+// Forest world: clearing at golden hour.
+//
 // The Forest world: a quiet clearing in an old wood at golden hour.
 // The low evening sun shines through spruces, beeches and birches. Tall grass waves
 // in the wind, ferns grow between mossy rocks, a campfire crackles beside a log,
