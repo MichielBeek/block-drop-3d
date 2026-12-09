@@ -1,3 +1,5 @@
+// Nightmare world: stormy graveyard.
+//
 // The Nightmare world: an old graveyard on a stormy night.
 // Cold moonlight breaks through heavy clouds. Weathered gravestones lean in wet
 // earth, a chapel glows from inside, a crypt leaks a sickly light, iron fences
