@@ -1,3 +1,5 @@
+// Settings menu and game-over screen.
+//
 // Menu extras: theme cards, grid-size chips, the speed slider fill and the game-over card.
 // The game itself still reads the hidden lists (theme-select, size-select); these set them.
 
