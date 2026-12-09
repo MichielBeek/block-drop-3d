@@ -1,3 +1,5 @@
+// Animated score counter at the top.
+//
 // The big score at the top: counts up to the new value with a little bounce.
 
 const Scoreboard = (() => {
