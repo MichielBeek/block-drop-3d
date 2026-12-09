@@ -1,3 +1,5 @@
+// Particles, light beams and screen shake.
+//
 // Game effects: particles, light beams, screen shake and floating text.
 // Each theme chooses its particle shape and colors in themes.js ("fx").
 
