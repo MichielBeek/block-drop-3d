@@ -1,10 +1,27 @@
-// Phones and tablets (touch screens) are weaker than computers, so they get a lighter
-// version of the worlds: fewer pixels, smaller shadows, less grass and rain.
-// Add ?light to the address to try it on a computer.
+// Graphics quality, chosen in Settings. Lower settings draw fewer pixels, smaller shadows,
+// less grass and rain, fewer lamps, and at most 60 frames a second: the graphics card works less.
+//   pixelRatio  how many pixels to draw per screen pixel (more = sharper edges)
+//   fps         most frames a second (0 = as many as the screen shows)
+//   lamps       how many lamps really light the blocks in Nightmare
+//   extraLights the chapel, crypt and ember lights in Nightmare (otherwise just their glow)
+// Phones and tablets (touch screens) start on Low. Add ?light to the address to try that on a computer.
 const LIGHT_MODE = window.matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('light');
-const QUALITY = LIGHT_MODE
-  ? { pixelRatio: 1.5, shadowSize: 1024, detail: 0.45 }
-  : { pixelRatio: 2, shadowSize: 2048, detail: 1 };
+const GRAPHICS = {
+  high:     { name: 'High',     pixelRatio: 2,   shadowSize: 2048, detail: 1,    fps: 0,  lamps: 3, extraLights: true },
+  balanced: { name: 'Balanced', pixelRatio: 1.5, shadowSize: 2048, detail: 0.7,  fps: 60, lamps: 2, extraLights: false },
+  low:      { name: 'Low',      pixelRatio: LIGHT_MODE ? 1.5 : 1, shadowSize: 1024, detail: 0.45, fps: 60, lamps: 1, extraLights: false },
+};
+const GRAPHICS_KEY = 'blockdrop3d-graphics';
+let graphicsLevel = (() => {
+  try { const saved = localStorage.getItem(GRAPHICS_KEY); if (GRAPHICS[saved]) return saved; } catch { /* private mode */ }
+  return LIGHT_MODE ? 'low' : 'balanced';
+})();
+const QUALITY = { ...GRAPHICS[graphicsLevel] };
+function chooseGraphics(level) {
+  graphicsLevel = level;
+  Object.assign(QUALITY, GRAPHICS[level]);
+  try { localStorage.setItem(GRAPHICS_KEY, level); } catch { /* private mode */ }
+}
 
 // Every theme has the same fields, so adding a new theme means copying one block.
 // "ui" colors the score bar and menus; the rest colors the 3D scene.

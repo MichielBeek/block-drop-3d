@@ -473,38 +473,103 @@ body.touch #stage canvas { touch-action: none; }
 #touch-pad {
   position: fixed;
   left: 0; right: 0;
-  bottom: calc(10px + env(safe-area-inset-bottom));
-  grid-template-columns: 1fr auto auto auto 1fr;
-  align-items: center;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  grid-template-columns: 1fr auto auto auto auto 1fr;
+  align-items: end;
   justify-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 10px;
   pointer-events: none;
   z-index: 5;
 }
 #touch-pad > :first-child { grid-column: 2; }
-.pad-button {
+
+/* Arcade push buttons: a dark metal ring with a glossy plastic dome inside */
+.arcade {
+  --size: 62px;
+  --cap: #3d8bff; --capDark: #1446b8; --capLight: #9cc6ff;
   pointer-events: auto;
-  width: 64px; height: 64px;
-  border-radius: 50%;
-  font: 30px/1 'Outfit', sans-serif;
-  color: var(--ink);
-  background: linear-gradient(var(--panelTop), var(--panelBottom));
-  border: 3px solid var(--rim);
-  box-shadow: 0 5px 0 var(--shadow), 0 10px 18px rgba(0, 0, 0, 0.2);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.pad-button.small { width: 50px; height: 50px; font-size: 24px; }
-.pad-button.drop {
-  width: 84px; height: 84px;
-  font-size: 40px;
-  color: #fff;
-  background: linear-gradient(var(--accent), var(--accentDark));
+.arcade .cap {
+  position: relative;
+  width: var(--size); height: var(--size);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  /* the dome: light on top, deep color underneath */
+  background:
+    radial-gradient(circle at 50% 24%, rgba(255,255,255,0.55) 0 10%, rgba(255,255,255,0) 36%),
+    radial-gradient(circle at 50% 40%, var(--capLight), var(--cap) 48%, var(--capDark) 100%);
+  /* the ring around it: dark chrome, then the side of the dome */
+  box-shadow:
+    0 0 0 4px #20232b,
+    0 0 0 6px #5b6070,
+    0 0 0 7px rgba(255,255,255,0.35),
+    inset 0 -6px 10px rgba(0,0,0,0.35),
+    inset 0 3px 4px rgba(255,255,255,0.45),
+    0 7px 0 6px #14161c,
+    0 12px 22px 6px rgba(0,0,0,0.35);
+  transition: transform 0.06s, box-shadow 0.06s, filter 0.06s;
 }
-.pad-button.pressed { transform: translateY(4px) scale(0.95); box-shadow: 0 1px 0 var(--shadow); }
+/* shine across the top of the dome */
+.arcade .cap::before {
+  content: '';
+  position: absolute;
+  left: 18%; right: 18%; top: 7%; height: 30%;
+  border-radius: 50%;
+  background: linear-gradient(rgba(255,255,255,0.6), rgba(255,255,255,0));
+  pointer-events: none;
+}
+.arcade svg {
+  position: relative;
+  width: 60%; height: 60%;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* a dark edge so the white icon stands out against the shine */
+  filter: drop-shadow(0 0 1.2px rgba(0,0,0,0.7)) drop-shadow(0 2px 0 rgba(0,0,0,0.4));
+}
+.arcade .tag {
+  margin-top: 14px;
+  font: 11px/1 'Bungee', sans-serif;
+  letter-spacing: 0.06em;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0,0,0,0.55), 0 0 6px rgba(0,0,0,0.5);
+}
+.arcade.small { --size: 50px; }
+.arcade.big { --size: 82px; }
+.arcade.big svg { stroke-width: 3.4; }
+.arcade.blue   { --cap: #2f7dff; --capDark: #0d3a9e; --capLight: #a3ccff; }
+.arcade.green  { --cap: #2fcf5a; --capDark: #0b7a2a; --capLight: #b0ffc2; }
+.arcade.yellow { --cap: #ffc81f; --capDark: #c27800; --capLight: #fff2a8; }
+.arcade.red    { --cap: #ff3048; --capDark: #a8001b; --capLight: #ffb0b8; }
+
+/* pressed: the dome sinks into its ring and glows a little */
+.arcade.pressed .cap {
+  transform: translateY(5px) scale(0.96);
+  filter: brightness(1.15) saturate(1.15);
+  box-shadow:
+    0 0 0 4px #20232b,
+    0 0 0 6px #5b6070,
+    0 0 0 7px rgba(255,255,255,0.35),
+    inset 0 -3px 6px rgba(0,0,0,0.3),
+    inset 0 4px 8px rgba(0,0,0,0.3),
+    0 2px 0 6px #14161c,
+    0 0 26px 8px color-mix(in srgb, var(--cap) 55%, transparent);
+}
 
 @media (orientation: portrait) and (max-width: 760px) {
   #hud { grid-template-columns: auto 1fr auto; }

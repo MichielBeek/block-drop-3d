@@ -719,8 +719,15 @@ speedSlider.addEventListener('pointerup', () => speedSlider.blur());
 // ---------- Main loop ----------
 
 let lastTime = performance.now();
+let nextDraw = 0;
 
 function frame(time) {
+  // On fast screens (120 Hz and up), skip frames to stay near the Graphics setting's limit.
+  if (QUALITY.fps) {
+    const gap = 1000 / QUALITY.fps;
+    if (time < nextDraw - 2) { requestAnimationFrame(frame); return; }
+    nextDraw = Math.max(nextDraw + gap, time);
+  }
   // Cap the step so a hidden tab doesn't make the block jump when you return.
   const elapsed = Math.max(0, Math.min((time - lastTime) / 1000, 0.1));
   lastTime = time;

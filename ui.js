@@ -4,6 +4,7 @@
 const UI = (() => {
   const themeCards = document.getElementById('theme-cards');
   const sizeChips = document.getElementById('size-chips');
+  const graphicsChips = document.getElementById('graphics-chips');
 
   function choose(list, value) {
     if (list.value === value) return;
@@ -14,7 +15,24 @@ const UI = (() => {
   function markChosen() {
     for (const card of themeCards.children) card.classList.toggle('active', card.dataset.key === themeSelect.value);
     for (const chip of sizeChips.children) chip.classList.toggle('active', chip.dataset.size === sizeSelect.value);
+    for (const chip of graphicsChips.children) chip.classList.toggle('active', chip.dataset.level === graphicsLevel);
   }
+
+  // Graphics: rebuild the current world with the new setting.
+  Object.entries(GRAPHICS).forEach(([level, g]) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.dataset.level = level;
+    chip.textContent = g.name;
+    chip.addEventListener('click', () => {
+      if (level === graphicsLevel) return;
+      chooseGraphics(level);
+      applyTheme(themeSelect.value);
+      markChosen();
+    });
+    graphicsChips.appendChild(chip);
+  });
 
   Object.entries(THEMES).forEach(([key, t]) => {
     const card = document.createElement('button');

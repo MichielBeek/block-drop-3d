@@ -126,6 +126,43 @@ const Sound = (() => {
     if (document.hidden) audio.suspend(); else audio.resume();
   });
 
+  // iPhones treat game sound like a ringtone: the silent switch mutes it, and the
+  // sound can stop after a call or locking the screen. These three fixes undo that.
+  function wakeIPhone() {
+    // 1. Newer iPhones: say this is real playback, like music, not a ringtone.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older phone */ }
+    // 2. Older iPhones: a silent, looping sound file does the same.
+    const phone = navigator.maxTouchPoints > 0 && !navigator.audioSession;
+    if (phone && !silence) {
+      const rate = 8000, samples = rate / 2;
+      const wav = new DataView(new ArrayBuffer(44 + samples * 2));
+      const text = (at, word) => [...word].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+      text(0, 'RIFF'); wav.setUint32(4, 36 + samples * 2, true); text(8, 'WAVEfmt ');
+      wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+      wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true);
+      wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+      text(36, 'data'); wav.setUint32(40, samples * 2, true);
+      silence = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+      silence.loop = true;
+      silence.setAttribute('playsinline', '');
+    }
+    if (silence) silence.play().catch(() => { /* tried again on the next touch */ });
+    // 3. A tiny sound played right inside the tap unlocks the speaker.
+    const blip = audio.createBufferSource();
+    blip.buffer = audio.createBuffer(1, 1, audio.sampleRate);
+    blip.connect(audio.destination);
+    blip.start(0);
+    audio.resume();
+  }
+  let silence = null;
+
+  // Any touch or click wakes the sound again if the phone stopped it.
+  for (const type of ['touchend', 'pointerdown', 'keydown']) {
+    document.addEventListener(type, () => {
+      if (audio && (audio.state !== 'running' || (silence && silence.paused))) wakeIPhone();
+    }, true);
+  }
+
   return {
     start() {
       if (!audio) {
@@ -146,7 +183,7 @@ const Sound = (() => {
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
         timer = setInterval(schedule, 100);
       }
-      audio.resume();
+      wakeIPhone();
     },
 
     // Returns true when the sound is now off.

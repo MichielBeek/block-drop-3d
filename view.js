@@ -6,7 +6,9 @@ const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 // Sharpness: on a computer the picture is drawn at up to twice the screen's pixels
 // (sharper edges and textures). If that makes the game slow, it steps back by itself.
-const SHARPEST = LIGHT_MODE ? Math.min(window.devicePixelRatio, QUALITY.pixelRatio) : Math.max(window.devicePixelRatio, QUALITY.pixelRatio);
+// Phones never draw more pixels than their screen has; computers may draw extra for smoother edges.
+const sharpestFor = () => LIGHT_MODE ? Math.min(window.devicePixelRatio, QUALITY.pixelRatio) : Math.max(window.devicePixelRatio, QUALITY.pixelRatio);
+let SHARPEST = sharpestFor();
 const SOFTEST = Math.min(window.devicePixelRatio, 1);
 let sharpness = SHARPEST;
 renderer.setPixelRatio(sharpness);
@@ -473,8 +475,10 @@ function placeCamera() {
   const topSpace = Math.min(0.6, (cardBottom + 24) / height * 2);
   // and above the touch buttons at the bottom, on phones
   const pad = document.getElementById('touch-pad');
-  const padTop = pad && pad.offsetParent ? pad.getBoundingClientRect().top : height;
-  const bottomSpace = Math.min(0.5, Math.max(0, height - padTop + 8) / height * 2);
+  // (offsetParent is always empty for fixed elements, so ask whether it is shown instead)
+  const padShown = pad && getComputedStyle(pad).display !== 'none';
+  const padTop = padShown ? pad.getBoundingClientRect().top : height;
+  const bottomSpace = Math.min(0.6, Math.max(0, height - padTop + 14) / height * 2);
 
   let near = 5, far = 400;
   for (let i = 0; i < 30; i++) {
@@ -539,6 +543,11 @@ function pointedSquare(event) {
 
 function applyTheme(key) {
   theme = THEMES[key];
+  SHARPEST = sharpestFor(); // the Graphics setting may have changed
+  if (sunLight.shadow.mapSize.x !== QUALITY.shadowSize) {
+    sunLight.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
+    if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+  }
   if (sharpness !== SHARPEST) setSharpness(SHARPEST); // every world gets a fresh try at full sharpness
   slowFor = -1; // building a world takes a moment; don't count that as slow
   const root = document.documentElement.style;

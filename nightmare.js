@@ -329,7 +329,7 @@ function buildNightmare(half, base) {
   door.scale.set(2, 1.5, 1);
   const chapelLight = new THREE.PointLight(0xff8a40, 1.4, 9, 1.8);
   chapelLight.position.set(0, 1.6, 4.2);
-  chapel.add(chapelLight);
+  if (QUALITY.extraLights) chapel.add(chapelLight);
   animate(() => {
     const t = k.now(), f = 0.85 + 0.1 * Math.sin(t * 9) * Math.sin(t * 3.1);
     glowWindow.color.setScalar(f);
@@ -361,7 +361,7 @@ function buildNightmare(half, base) {
   const cryptGlow = k.dot(0x5aff8a, 3.2, 0, 1, 1.4, 0.25, crypt);
   const cryptLight = new THREE.PointLight(0x4aff7a, 0.9, 6, 2);
   cryptLight.position.set(0, 1, 1.8);
-  crypt.add(cryptLight);
+  if (QUALITY.extraLights) crypt.add(cryptLight);
   animate(() => {
     const pulse = Math.sin(k.now() * 1.7);
     cryptGlow.material.opacity = 0.2 + 0.1 * pulse;
@@ -462,7 +462,8 @@ function buildNightmare(half, base) {
   const lampPools = lampSpots.map(([x, , z]) => [pool(0xff8a30, x, z, 4.5, 0.45), random() * 9]);
 
   // The lamps nearest the pit really light up the blocks: warm against the cold moon.
-  const nearest = [...lampSpots].sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2])).slice(0, 3);
+  // (fewer on lower Graphics settings: every light makes every surface cost more to draw)
+  const nearest = [...lampSpots].sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2])).slice(0, QUALITY.lamps);
   const lampLights = nearest.map(([x, y, z]) => {
     const light = new THREE.PointLight(0xff9a50, 1.3, 11, 1.6);
     light.position.set(x, y, z);
@@ -478,7 +479,7 @@ function buildNightmare(half, base) {
   // and a faint warm glow from below and behind, like a fire somewhere in the graveyard
   const emberLight = new THREE.PointLight(0xff6a30, 0.7, 30, 1.2);
   emberLight.position.set(-moonDir.x * 12, 1.2, -moonDir.z * 12);
-  root.add(emberLight);
+  if (QUALITY.extraLights) root.add(emberLight);
 
   // Light spilling out of the chapel windows and the crypt door.
   const chapelPool = pool(0xff9a40, chapelAt[0] * 0.86, chapelAt[1] * 0.86, 7, 0.28);

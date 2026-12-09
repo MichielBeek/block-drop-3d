@@ -3,6 +3,7 @@
 //   Drag one finger   move the block, one square per short stretch (your finger never covers it)
 //   Quick tap         next position
 //   Quick flick       tip the block that way
+//   Swipe down        in the top half of the screen: drop it fast
 //   Two fingers       turn the camera
 //   Buttons           previous / next position, spin flat, and hold to fall faster
 
@@ -14,6 +15,7 @@ const Touch = (() => {
   const FLICK_PIXELS = 30;  // moved at least this, quickly: a flick
   const QUICK = 170;        // milliseconds: a tap or flick is over before this
   const STEP_PIXELS = 34;   // finger travel for one square
+  const SWIPE_PIXELS = 45;  // a downward swipe this long drops the block
 
   const area = renderer.domElement;
   let finger = null;        // the one finger moving the block
@@ -33,7 +35,8 @@ const Touch = (() => {
     }
     const t = event.touches[0];
     finger = { id: t.identifier, startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY,
-               since: performance.now(), dragging: false };
+               since: performance.now(), dragging: false,
+               top: t.clientY < window.innerHeight / 2 };  // swipes down here drop the block
   }, { passive: false });
 
   area.addEventListener('touchmove', event => {
@@ -47,8 +50,17 @@ const Touch = (() => {
     if (!finger) return;
     const t = [...event.touches].find(e => e.identifier === finger.id);
     if (!t) return;
+    if (finger.done) return;
+    // A swipe down in the top half drops the block fast, until it lands.
+    const down = t.clientY - finger.startY, side = Math.abs(t.clientX - finger.startX);
+    if (finger.top && !finger.dragging && down > SWIPE_PIXELS && down > side * 2 &&
+        performance.now() - finger.since < 350) {
+      Actions.fallFast(true);
+      finger.done = true;
+      return;
+    }
     // Wait a moment before moving, so a quick flick doesn't drag the block along.
-    if (!finger.dragging && performance.now() - finger.since < QUICK) return;
+    if (!finger.dragging && performance.now() - finger.since < (finger.top ? QUICK + 80 : QUICK)) return;
     if (!finger.dragging) {
       finger.dragging = true;
       finger.x = finger.startX;
@@ -69,6 +81,7 @@ const Touch = (() => {
     if (!finger) return;
     const t = [...event.changedTouches].find(e => e.identifier === finger.id);
     if (!t) return;
+    if (finger.done) { finger = null; return; }
     const dx = t.clientX - finger.startX, dy = t.clientY - finger.startY;
     const quick = performance.now() - finger.since < QUICK + 80;
     if (!finger.dragging && quick) {
