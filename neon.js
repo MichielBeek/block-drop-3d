@@ -1,3 +1,5 @@
+// Neon world: glowing city at night.
+//
 // The Neon world: a synthwave city at night.
 // A glowing stage under the pit, a glossy floor that reflects the city,
 // a skyline full of lit windows and signs, palm silhouettes, light trails,
