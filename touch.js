@@ -1,3 +1,5 @@
+// Touch controls for phones and tablets.
+//
 // Touch controls for phones and tablets. They call the same Actions as the mouse and keyboard.
 //
 //   Drag one finger   move the block, one square per short stretch (your finger never covers it)
