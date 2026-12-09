@@ -1,3 +1,5 @@
+// The "Next block" card.
+//
 // The "Next" card: a small spinning 3D picture of the block that comes next.
 // It has its own little renderer, but borrows the block look of the current theme.
 
