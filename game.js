@@ -1,3 +1,5 @@
+// Game rules, scoring, levels, mouse and keyboard.
+//
 // Block Drop 3D: the rules, the controls and the screens.
 // Drawing is in view.js, effects in effects.js and sound in audio.js.
 // Game coordinates: x = left/right, y = near/far, z = height (up).
