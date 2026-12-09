@@ -1,3 +1,5 @@
+// Makes the blocks squish and wobble.
+//
 // Squishiness. A "spring" holds how squashed something is and how fast that changes:
 // give it a kick and it wobbles back and forth until it comes to rest.
 
