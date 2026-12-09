@@ -1,3 +1,5 @@
+// Draws the 3D picture: camera, grid and blocks.
+//
 // Draws the 3D picture: camera, pit and blocks.
 // Three.js uses "y is up" while the game uses "z is up"; toWorld() translates.
 
