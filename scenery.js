@@ -1,3 +1,5 @@
+// Builds the world of the chosen theme.
+//
 // The world around the pit: one builder per theme.
 // Everything is made from simple shapes and painted textures, so nothing is downloaded.
 
