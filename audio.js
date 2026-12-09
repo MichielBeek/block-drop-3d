@@ -1,3 +1,5 @@
+// Music and sound effects.
+//
 // All sound is made in code with the browser's Web Audio system: no sound files.
 // Each theme has its own instrument, notes, tempo and background atmosphere.
 
