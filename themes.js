@@ -79,7 +79,7 @@ const THEMES = {
     floor: 0x6b4f32,
     wall: 0x3f6b3a,
     wallOpacity: 0.2,
-    grid: 0x2f4a22,
+    grid: 0x7fd8ff, // light blue like the landing marker, easy to see against the forest
     edge: 0x24301a,
     glow: 0,
     ambient: { color: 0x8a7aa8, strength: 0.2 },
