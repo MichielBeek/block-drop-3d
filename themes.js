@@ -1,3 +1,5 @@
+// Colors and light per theme, graphics settings.
+//
 // Graphics quality, chosen in Settings. Lower settings draw fewer pixels, smaller shadows,
 // less grass and rain, fewer lamps, and at most 60 frames a second: the graphics card works less.
 //   pixelRatio  how many pixels to draw per screen pixel (more = sharper edges)
